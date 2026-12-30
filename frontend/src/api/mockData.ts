@@ -69,6 +69,19 @@ export const MOCK_ROOMS: Room[] = [
     photoUrl: EMPTY_ROOM_IMG,
     captureNotes: 'Glass facade on north wall',
   },
+  {
+    id: 'room-4',
+    projectId: 'proj-2',
+    unitRef: 'Shop G-02',
+    name: 'Corner Café Space',
+    roomType: 'cafe',
+    length: 20,
+    width: 15,
+    height: 11,
+    unit: 'ft',
+    photoUrl: EMPTY_ROOM_IMG,
+    captureNotes: 'Corner frontage, plumbing point on back wall',
+  },
 ];
 
 export const MOCK_SESSIONS: Session[] = [
@@ -152,6 +165,93 @@ export const MOCK_SESSIONS: Session[] = [
       },
     ],
     selectedConceptId: 'ver-2',
+  },
+  {
+    id: 'sess-2',
+    projectId: 'proj-2',
+    roomId: 'room-3',
+    title: 'Suite 204 — Director & Team Office',
+    status: 'ready',
+    updatedAt: '2026-12-30 10:15',
+    brief: {
+      spaceId: 'room-3',
+      useCategory: 'office',
+      language: 'en',
+      style: 'Modern Minimalist Office',
+      palette: 'Warm Oak, Charcoal & Matte White',
+      mustHaves: ['Workstations for 6', 'Glass meeting cabin', 'Reception desk'],
+      exclusions: ['Cluttered open cables'],
+      budgetPreference: 'Mid-range (₹6L–₹9L)',
+      fixedFeaturesConfirmed: true,
+    },
+    messages: [
+      {
+        id: 'om1',
+        sender: 'agent',
+        text: 'Office brief ready for Suite 204 (18×14 ft). Review the 2D workstation & cabin zoning and approve to generate.',
+        timestamp: '10:15',
+      },
+    ],
+    plan2D: {
+      roomWidth: 18,
+      roomLength: 14,
+      unit: 'ft',
+      approved: false,
+      openings: [
+        { id: 'oop-1', type: 'window', wall: 'top', offset: 3, width: 10 },
+        { id: 'oop-2', type: 'door', wall: 'right', offset: 8, width: 3.5 },
+      ],
+      furniture: [
+        { id: 'of1', label: 'Reception', x: 1.5, y: 9.5, w: 5, h: 2.2, color: '#0B2545' },
+        { id: 'of2', label: 'Workstations (6)', x: 1.5, y: 2.5, w: 8, h: 3.5, color: '#0f766e' },
+        { id: 'of3', label: 'Meeting Cabin', x: 11.5, y: 1.5, w: 5, h: 5.5, color: '#475569' },
+      ],
+    },
+    versions: [],
+  },
+  {
+    id: 'sess-3',
+    projectId: 'proj-2',
+    roomId: 'room-4',
+    title: 'Shop G-02 — Artisan Café Concept',
+    status: 'ready',
+    updatedAt: '2026-12-30 10:30',
+    brief: {
+      spaceId: 'room-4',
+      useCategory: 'cafe',
+      language: 'en',
+      style: 'Warm Artisan Café',
+      palette: 'Terracotta, Warm Wood & Sage Green',
+      mustHaves: ['Coffee counter', '4-seater tables', 'Window bar seating'],
+      exclusions: ['Cold sterile lighting'],
+      budgetPreference: 'Boutique (₹8L–₹12L)',
+      fixedFeaturesConfirmed: true,
+    },
+    messages: [
+      {
+        id: 'cm1',
+        sender: 'agent',
+        text: 'Café zoning ready for Shop G-02 (20×15 ft). Note: Kitchen, ventilation & fire requirements need specialist planning. Approve the 2D layout to generate.',
+        timestamp: '10:30',
+      },
+    ],
+    plan2D: {
+      roomWidth: 20,
+      roomLength: 15,
+      unit: 'ft',
+      approved: false,
+      openings: [
+        { id: 'cop-1', type: 'window', wall: 'top', offset: 2, width: 12 },
+        { id: 'cop-2', type: 'door', wall: 'right', offset: 9, width: 4 },
+      ],
+      furniture: [
+        { id: 'cf1', label: 'Order Counter', x: 1.0, y: 1.0, w: 7, h: 2.5, color: '#78350f' },
+        { id: 'cf2', label: 'Table 1 (4P)', x: 2.0, y: 7.0, w: 3.5, h: 2.8, color: '#0f766e' },
+        { id: 'cf3', label: 'Table 2 (4P)', x: 7.5, y: 7.0, w: 3.5, h: 2.8, color: '#0f766e' },
+        { id: 'cf4', label: 'Window Bar', x: 13.5, y: 2.0, w: 2.5, h: 7.0, color: '#b45309' },
+      ],
+    },
+    versions: [],
   },
 ];
 

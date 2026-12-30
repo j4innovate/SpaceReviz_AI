@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
-import { MVP_SPACE_CATEGORIES } from '../../utils/constants';
+import { CATEGORY_PRESETS, MVP_SPACE_CATEGORIES } from '../../utils/constants';
 import type { Session, SpaceCategory } from '../../types';
 
 export function NewSessionPage() {
@@ -14,12 +14,21 @@ export function NewSessionPage() {
   const [roomId, setRoomId] = useState(initialRoomId);
   const [useCategory, setUseCategory] = useState<SpaceCategory>('living_room');
   const [language, setLanguage] = useState<'en' | 'hi' | 'gu'>('gu');
-  const [style, setStyle] = useState('Modern Indian');
-  const [palette, setPalette] = useState('Light Warm White & Teak');
-  const [mustHaves, setMustHaves] = useState('6-seater sofa, TV unit with storage, Pooja corner');
-  const [exclusions, setExclusions] = useState('Dark black walls');
+  const [style, setStyle] = useState(CATEGORY_PRESETS.living_room.style);
+  const [palette, setPalette] = useState(CATEGORY_PRESETS.living_room.palette);
+  const [mustHaves, setMustHaves] = useState(CATEGORY_PRESETS.living_room.mustHaves);
+  const [exclusions, setExclusions] = useState(CATEGORY_PRESETS.living_room.exclusions);
   const [budget, setBudget] = useState('₹4L–₹6L (design direction only)');
   const [fixedConfirmed, setFixedConfirmed] = useState(true);
+
+  const handleCategoryChange = (nextCat: SpaceCategory) => {
+    setUseCategory(nextCat);
+    const preset = CATEGORY_PRESETS[nextCat];
+    setStyle(preset.style);
+    setPalette(preset.palette);
+    setMustHaves(preset.mustHaves);
+    setExclusions(preset.exclusions);
+  };
 
   const selectedRoom = rooms.find((r) => r.id === roomId) ?? rooms[0];
   const selectedProject = projects.find((p) => p.id === selectedRoom?.projectId);
@@ -73,10 +82,7 @@ export function NewSessionPage() {
           { id: 'op-1', type: 'window', wall: 'top', offset: 3, width: 5 },
           { id: 'op-2', type: 'door', wall: 'right', offset: 2, width: 3.5 },
         ],
-        furniture: [
-          { id: 'f1', label: 'Sofa', x: 2.5, y: 7, w: 7, h: 2.8, color: '#0f766e' },
-          { id: 'f2', label: 'TV Unit', x: 3.5, y: 0.6, w: 5.5, h: 1.5, color: '#1e293b' },
-        ],
+        furniture: CATEGORY_PRESETS[useCategory].defaultFurniture,
       },
       versions: [],
     };
@@ -126,7 +132,7 @@ export function NewSessionPage() {
             </label>
             <select
               value={useCategory}
-              onChange={(e) => setUseCategory(e.target.value as SpaceCategory)}
+              onChange={(e) => handleCategoryChange(e.target.value as SpaceCategory)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
             >
               {MVP_SPACE_CATEGORIES.map((c) => (
@@ -135,6 +141,9 @@ export function NewSessionPage() {
                 </option>
               ))}
             </select>
+            <p className="text-[11px] text-amber-700 mt-1">
+              {CATEGORY_PRESETS[useCategory].boundaryNote}
+            </p>
           </div>
         </div>
 

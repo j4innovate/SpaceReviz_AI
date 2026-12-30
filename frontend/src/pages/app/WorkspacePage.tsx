@@ -15,6 +15,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { Plan2DViewer } from '../../components/Plan2DViewer';
 import { BeforeAfterSlider } from '../../components/BeforeAfterSlider';
 import { Room3DWalkthrough } from '../../components/Room3DWalkthrough';
+import { renderCategoryConceptDataUrl } from '../../utils/categoryRenderGenerator';
 import type { ConceptVersion } from '../../types';
 
 type TabKey = 'chat_2d' | 'compare' | 'tour360';
@@ -93,17 +94,28 @@ export function WorkspacePage() {
 
     setTimeout(() => {
       const nextNum = session.versions.length + 1;
+      const isLiving = session.brief.useCategory === 'living_room';
       const fallbackSource =
         room?.photoUrl ||
         session.versions[0]?.beforeImageUrl ||
-        '/renders/empty_room.jpg';
-      const wantsBeige =
+        (isLiving
+          ? '/renders/empty_room.jpg'
+          : renderCategoryConceptDataUrl(session.brief.useCategory, 'empty'));
+
+      const wantsAlt =
         revisionText?.toLowerCase().includes('beige') ||
+        revisionText?.toLowerCase().includes('teal') ||
         revisionText?.toLowerCase().includes('small') ||
         nextNum % 2 === 0;
-      const fallbackRender = wantsBeige
-        ? '/renders/concept_v2.jpg'
-        : '/renders/concept_v1.jpg';
+
+      const fallbackRender = isLiving
+        ? wantsAlt
+          ? '/renders/concept_v2.jpg'
+          : '/renders/concept_v1.jpg'
+        : renderCategoryConceptDataUrl(
+            session.brief.useCategory,
+            wantsAlt ? 'alt' : 'furnished',
+          );
 
       const newVer: ConceptVersion = {
         id: `ver-${Date.now()}`,
@@ -393,7 +405,14 @@ export function WorkspacePage() {
       )}
 
       {/* Tab 3: Three.js 3D Walkthrough */}
-      {activeTab === 'tour360' && <Room3DWalkthrough roomTitle={session.title} />}
+      {activeTab === 'tour360' && (
+        <Room3DWalkthrough
+          roomTitle={session.title}
+          category={session.brief.useCategory}
+          conceptImageUrl={activeVersion?.afterImageUrl}
+          emptyImageUrl={activeVersion?.beforeImageUrl || room?.photoUrl}
+        />
+      )}
     </div>
   );
 }
