@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { CATEGORY_PRESETS, MVP_SPACE_CATEGORIES } from '../../utils/constants';
+import { getDefaultDesignSettings } from '../../utils/parseDesignCommand';
 import type { Session, SpaceCategory } from '../../types';
 
 export function NewSessionPage() {
@@ -11,13 +12,18 @@ export function NewSessionPage() {
   const { rooms, projects, createSession } = useAppData();
 
   const initialRoomId = searchParams.get('roomId') || rooms[0]?.id || '';
+  const paramCategory = searchParams.get('category') as SpaceCategory | null;
+  const initialCategory: SpaceCategory =
+    paramCategory && paramCategory in CATEGORY_PRESETS ? paramCategory : 'living_room';
+  const initialPreset = CATEGORY_PRESETS[initialCategory];
+
   const [roomId, setRoomId] = useState(initialRoomId);
-  const [useCategory, setUseCategory] = useState<SpaceCategory>('living_room');
+  const [useCategory, setUseCategory] = useState<SpaceCategory>(initialCategory);
   const [language, setLanguage] = useState<'en' | 'hi' | 'gu'>('gu');
-  const [style, setStyle] = useState(CATEGORY_PRESETS.living_room.style);
-  const [palette, setPalette] = useState(CATEGORY_PRESETS.living_room.palette);
-  const [mustHaves, setMustHaves] = useState(CATEGORY_PRESETS.living_room.mustHaves);
-  const [exclusions, setExclusions] = useState(CATEGORY_PRESETS.living_room.exclusions);
+  const [style, setStyle] = useState(initialPreset.style);
+  const [palette, setPalette] = useState(initialPreset.palette);
+  const [mustHaves, setMustHaves] = useState(initialPreset.mustHaves);
+  const [exclusions, setExclusions] = useState(initialPreset.exclusions);
   const [budget, setBudget] = useState('₹4L–₹6L (design direction only)');
   const [fixedConfirmed, setFixedConfirmed] = useState(true);
 
@@ -62,6 +68,7 @@ export function NewSessionPage() {
         budgetPreference: budget,
         fixedFeaturesConfirmed: fixedConfirmed,
       },
+      designSettings: getDefaultDesignSettings(useCategory),
       messages: [
         {
           id: `msg-${Date.now()}`,

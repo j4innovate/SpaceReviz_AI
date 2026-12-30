@@ -1,3 +1,4 @@
+import { getDefaultDesignSettings } from '../utils/parseDesignCommand';
 import type {
   AdminOrg,
   CatalogueItem,
@@ -103,6 +104,7 @@ export const MOCK_SESSIONS: Session[] = [
       budgetPreference: 'Mid-range (₹4L–₹6L)',
       fixedFeaturesConfirmed: true,
     },
+    designSettings: getDefaultDesignSettings('living_room'),
     messages: [
       {
         id: 'm1',
@@ -184,6 +186,7 @@ export const MOCK_SESSIONS: Session[] = [
       budgetPreference: 'Mid-range (₹6L–₹9L)',
       fixedFeaturesConfirmed: true,
     },
+    designSettings: getDefaultDesignSettings('office'),
     messages: [
       {
         id: 'om1',
@@ -227,6 +230,7 @@ export const MOCK_SESSIONS: Session[] = [
       budgetPreference: 'Boutique (₹8L–₹12L)',
       fixedFeaturesConfirmed: true,
     },
+    designSettings: getDefaultDesignSettings('cafe'),
     messages: [
       {
         id: 'cm1',

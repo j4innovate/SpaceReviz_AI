@@ -15,16 +15,33 @@ import {
   ChevronRight,
   Play,
   Pause,
+  Sun,
+  Sunset,
+  Moon,
+  Paintbrush,
 } from 'lucide-react';
 
 import { renderCategoryConceptDataUrl } from '../utils/categoryRenderGenerator';
-import type { SpaceCategory } from '../types';
+import { getDefaultDesignSettings } from '../utils/parseDesignCommand';
+import { BUDGET_TIERS, type BudgetTier } from '../data/budgetEstimates';
+import type {
+  CurtainFabric,
+  DesignSettings,
+  FloorFinish,
+  LightingMode,
+  SofaFabric,
+  SpaceCategory,
+} from '../types';
 
 interface Room3DWalkthroughProps {
   roomTitle: string;
   category?: SpaceCategory;
   conceptImageUrl?: string;
   emptyImageUrl?: string;
+  budgetTier?: BudgetTier;
+  designSettings?: DesignSettings;
+  onChangeDesignSettings?: (next: DesignSettings) => void;
+  preferWalk3D?: boolean;
 }
 
 interface PhotoZone {
@@ -34,6 +51,167 @@ interface PhotoZone {
   pitch: number;
   fov: number;
 }
+
+const WALL_PAINTS: { id: string; label: string; hex: string }[] = [
+  { id: 'warm_white', label: 'Warm White', hex: '#f8f5ef' },
+  { id: 'ivory_cream', label: 'Ivory Cream', hex: '#f5ebd6' },
+  { id: 'sage_mist', label: 'Sage Mist', hex: '#d8e4da' },
+  { id: 'sky_slate', label: 'Sky Slate', hex: '#d8e4f0' },
+  { id: 'terracotta', label: 'Terracotta Blush', hex: '#edd2c4' },
+  { id: 'greige', label: 'Slate Greige', hex: '#94a3b8' },
+];
+
+const FLOOR_FINISHES: { id: FloorFinish; label: string; roughness: number }[] = [
+  { id: 'wood', label: 'Wood', roughness: 0.5 },
+  { id: 'marble', label: 'Marble', roughness: 0.2 },
+  { id: 'vitrified_tile', label: 'Vitrified Tile', roughness: 0.3 },
+  { id: 'concrete', label: 'Concrete', roughness: 0.78 },
+];
+
+const SOFA_FABRIC_ROUGHNESS: Record<SofaFabric, number> = {
+  linen: 0.85,
+  velvet: 0.45,
+  cotton: 0.9,
+  leatherette: 0.28,
+};
+
+const CURTAIN_FABRIC_STYLE: Record<CurtainFabric, { opacity: number; roughness: number }> = {
+  sheer: { opacity: 0.55, roughness: 0.85 },
+  linen: { opacity: 0.85, roughness: 0.88 },
+  cotton: { opacity: 0.92, roughness: 0.9 },
+  blackout: { opacity: 1.0, roughness: 0.75 },
+};
+
+function createFloorTexture(finish: FloorFinish): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  if (finish === 'wood') {
+    ctx.fillStyle = '#9c6b43';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 64) {
+      ctx.fillStyle = y % 128 === 0 ? 'rgba(60, 30, 10, 0.14)' : 'rgba(255, 220, 180, 0.08)';
+      ctx.fillRect(0, y, 512, 62);
+      ctx.fillStyle = '#5c381c';
+      ctx.fillRect(0, y + 62, 512, 2);
+      for (let g = 8; g < 60; g += 12) {
+        ctx.strokeStyle = 'rgba(70, 38, 16, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y + g);
+        ctx.bezierCurveTo(170, y + g + 3, 340, y + g - 3, 512, y + g);
+        ctx.stroke();
+      }
+    }
+  } else if (finish === 'marble') {
+    ctx.fillStyle = '#f3efe8';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = 'rgba(155, 145, 130, 0.35)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 18; i++) {
+      ctx.beginPath();
+      let x = (i * 59) % 512;
+      let y = (i * 97) % 512;
+      ctx.moveTo(x, y);
+      for (let s = 0; s < 5; s++) {
+        x += 36;
+        y += (s % 2 === 0 ? 1 : -1) * 22;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#d6cfc2';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 512; i += 256) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
+    }
+  } else if (finish === 'vitrified_tile') {
+    ctx.fillStyle = '#e7e2d8';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#c8c0b0';
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= 512; i += 128) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
+    }
+  } else {
+    // concrete
+    ctx.fillStyle = '#b4b8be';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1400; i++) {
+      const x = (i * 73) % 512;
+      const y = (i * 137) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)';
+      ctx.fillRect(x, y, 3, 3);
+    }
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 510, 510);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  return tex;
+}
+
+const LIGHTING_PRESETS: Record<
+  LightingMode,
+  {
+    label: string;
+    ambientColor: string;
+    ambientIntensity: number;
+    sunColor: string;
+    sunIntensity: number;
+    bgColor: string;
+    photoTint: string;
+  }
+> = {
+  day: {
+    label: 'Day',
+    ambientColor: '#ffffff',
+    ambientIntensity: 0.85,
+    sunColor: '#fffbeb',
+    sunIntensity: 1.05,
+    bgColor: '#dbeafe',
+    photoTint: '#ffffff',
+  },
+  evening: {
+    label: 'Evening',
+    ambientColor: '#fed7aa',
+    ambientIntensity: 0.65,
+    sunColor: '#fb923c',
+    sunIntensity: 0.9,
+    bgColor: '#fde68a',
+    photoTint: '#ffe3c2',
+  },
+  night: {
+    label: 'Night',
+    ambientColor: '#93c5fd',
+    ambientIntensity: 0.35,
+    sunColor: '#60a5fa',
+    sunIntensity: 0.45,
+    bgColor: '#0f172a',
+    photoTint: '#9ab0d6',
+  },
+};
 
 const PHOTO_ZONES: PhotoZone[] = [
   { id: 'full', label: 'Full Room', yaw: 0, pitch: 0, fov: 62 },
@@ -47,15 +225,128 @@ export function Room3DWalkthrough({
   category = 'living_room',
   conceptImageUrl,
   emptyImageUrl,
+  budgetTier = 'standard',
+  designSettings,
+  onChangeDesignSettings,
+  preferWalk3D = false,
 }: Room3DWalkthroughProps) {
   const isLiving = category === 'living_room';
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<'photo' | 'walk3d'>('photo');
+  const [mode, setMode] = useState<'photo' | 'walk3d'>(preferWalk3D ? 'walk3d' : 'photo');
   const [photoVariant, setPhotoVariant] = useState<'pano' | 'v1' | 'v2' | 'empty'>(
     isLiving ? 'pano' : 'v1',
   );
   const [activeZone, setActiveZone] = useState('full');
   const [isAutoPlay, setIsAutoPlay] = useState(false);
+
+  useEffect(() => {
+    if (preferWalk3D) {
+      setMode('walk3d');
+    }
+  }, [preferWalk3D]);
+
+  const [localSettings, setLocalSettings] = useState<DesignSettings>(() =>
+    getDefaultDesignSettings(category),
+  );
+  const activeSettings = designSettings ?? localSettings;
+
+  const updateSettings = (patch: Partial<DesignSettings>) => {
+    const next = { ...activeSettings, ...patch };
+    if (onChangeDesignSettings) {
+      onChangeDesignSettings(next);
+    } else {
+      setLocalSettings(next);
+    }
+  };
+
+  const lightingMode = activeSettings.lighting;
+  const wallColor = activeSettings.wallColor;
+  const floorFinish = activeSettings.floorTile;
+  const sofaColor = activeSettings.sofaColor;
+  const sofaFabric = activeSettings.sofaFabric;
+  const curtainColor = activeSettings.curtainColor;
+  const curtainFabric = activeSettings.curtainFabric;
+
+  const lightingModeRef = useRef<LightingMode>(lightingMode);
+  const wallColorRef = useRef(wallColor);
+  const floorFinishRef = useRef<FloorFinish>(floorFinish);
+  const sofaColorRef = useRef(sofaColor);
+  const sofaFabricRef = useRef<SofaFabric>(sofaFabric);
+  const curtainColorRef = useRef(curtainColor);
+  const curtainFabricRef = useRef<CurtainFabric>(curtainFabric);
+
+  const wallMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const floorMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const floorTexRef = useRef<THREE.CanvasTexture | null>(null);
+  const sofaMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const curtainMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const budgetTierRef = useRef<BudgetTier>(budgetTier);
+  const woodMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const accentMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const darkMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+
+  useEffect(() => {
+    budgetTierRef.current = budgetTier;
+    const tierMeta = BUDGET_TIERS.find((t) => t.id === budgetTier) ?? BUDGET_TIERS[1];
+    if (woodMatRef.current) {
+      woodMatRef.current.color.set(tierMeta.woodHex);
+      woodMatRef.current.roughness = tierMeta.woodRoughness;
+    }
+    if (accentMatRef.current) {
+      accentMatRef.current.color.set(tierMeta.accentHex);
+      accentMatRef.current.roughness = tierMeta.accentRoughness;
+    }
+    if (darkMatRef.current) {
+      darkMatRef.current.color.set(tierMeta.darkHex);
+    }
+  }, [budgetTier]);
+
+  useEffect(() => {
+    lightingModeRef.current = lightingMode;
+  }, [lightingMode]);
+
+  useEffect(() => {
+    wallColorRef.current = wallColor;
+    if (wallMatRef.current) {
+      wallMatRef.current.color.set(wallColor);
+    }
+  }, [wallColor]);
+
+  useEffect(() => {
+    sofaColorRef.current = sofaColor;
+    sofaFabricRef.current = sofaFabric;
+    if (sofaMatRef.current) {
+      sofaMatRef.current.color.set(sofaColor);
+      sofaMatRef.current.roughness = SOFA_FABRIC_ROUGHNESS[sofaFabric];
+    }
+  }, [sofaColor, sofaFabric]);
+
+  useEffect(() => {
+    curtainColorRef.current = curtainColor;
+    curtainFabricRef.current = curtainFabric;
+    if (curtainMatRef.current) {
+      const style = CURTAIN_FABRIC_STYLE[curtainFabric];
+      curtainMatRef.current.color.set(curtainColor);
+      curtainMatRef.current.opacity = style.opacity;
+      curtainMatRef.current.transparent = style.opacity < 1;
+      curtainMatRef.current.roughness = style.roughness;
+      curtainMatRef.current.needsUpdate = true;
+    }
+  }, [curtainColor, curtainFabric]);
+
+  useEffect(() => {
+    floorFinishRef.current = floorFinish;
+    if (floorMatRef.current) {
+      const nextTex = createFloorTexture(floorFinish);
+      floorTexRef.current?.dispose();
+      floorTexRef.current = nextTex;
+      floorMatRef.current.map = nextTex;
+      floorMatRef.current.color.set('#ffffff');
+      floorMatRef.current.roughness =
+        FLOOR_FINISHES.find((f) => f.id === floorFinish)?.roughness ?? 0.35;
+      floorMatRef.current.needsUpdate = true;
+    }
+  }, [floorFinish]);
 
   // Shared camera refs
   const yawRef = useRef(0);
@@ -65,8 +356,10 @@ export function Room3DWalkthrough({
   const targetPitchRef = useRef(0);
   const targetFovRef = useRef(62);
 
-  // 3D Walk refs
-  const posRef = useRef(new THREE.Vector3(0.2, 1.55, 1.9));
+  // 3D Walk refs (kept across lighting/view switches)
+  const posRef = useRef(new THREE.Vector3(0.4, 1.55, 2.35));
+  const walkYawRef = useRef(0.08);
+  const walkPitchRef = useRef(-0.08);
   const keysRef = useRef<Record<string, boolean>>({});
 
   // Photorealistic Three.js Curved Panorama Renderer
@@ -85,8 +378,10 @@ export function Room3DWalkthrough({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    const initialPreset = LIGHTING_PRESETS[lightingModeRef.current];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0f172a');
+    const bgColor = new THREE.Color(initialPreset.bgColor);
+    scene.background = bgColor;
 
     const camera = new THREE.PerspectiveCamera(fovRef.current, width / height, 0.1, 100);
     camera.position.set(0, 0, 0.1);
@@ -122,9 +417,14 @@ export function Room3DWalkthrough({
     );
     cylinderGeo.scale(-1, 1, 1);
 
-    const mat = new THREE.MeshBasicMaterial({ map: texture });
+    const mat = new THREE.MeshBasicMaterial({
+      map: texture,
+      color: new THREE.Color(initialPreset.photoTint),
+    });
     const dome = new THREE.Mesh(cylinderGeo, mat);
     scene.add(dome);
+    const targetBgColor = new THREE.Color();
+    const targetTintColor = new THREE.Color();
 
     let dragging = false;
     let lastX = 0;
@@ -168,6 +468,12 @@ export function Room3DWalkthrough({
     let rafId = 0;
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      const preset = LIGHTING_PRESETS[lightingModeRef.current];
+      targetBgColor.set(preset.bgColor);
+      targetTintColor.set(preset.photoTint);
+      bgColor.lerp(targetBgColor, 0.08);
+      mat.color.lerp(targetTintColor, 0.08);
+
       yawRef.current += (targetYawRef.current - yawRef.current) * 0.12;
       pitchRef.current += (targetPitchRef.current - pitchRef.current) * 0.12;
       fovRef.current += (targetFovRef.current - fovRef.current) * 0.12;
@@ -219,25 +525,37 @@ export function Room3DWalkthrough({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    const initialPreset = LIGHTING_PRESETS[lightingModeRef.current];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#e2e8f0');
+    const bgColor = new THREE.Color(initialPreset.bgColor);
+    scene.background = bgColor;
 
     const camera = new THREE.PerspectiveCamera(65, width / height, 0.1, 100);
     camera.position.copy(posRef.current);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.0);
+    const ambient = new THREE.AmbientLight(initialPreset.ambientColor, initialPreset.ambientIntensity);
+    scene.add(ambient);
+    const sun = new THREE.DirectionalLight(initialPreset.sunColor, initialPreset.sunIntensity);
     sun.position.set(2, 4, -3);
     scene.add(sun);
 
+    const targetBgColor = new THREE.Color();
+    const targetAmbientColor = new THREE.Color();
+    const targetSunColor = new THREE.Color();
+
     const wallMat = new THREE.MeshStandardMaterial({
-      color: category === 'cafe' ? '#fae8d8' : category === 'office' ? '#f8fafc' : '#f8f5ef',
+      color: wallColorRef.current,
       side: THREE.DoubleSide,
     });
+    wallMatRef.current = wallMat;
+
+    const initialFloorTex = createFloorTexture(floorFinishRef.current);
+    floorTexRef.current = initialFloorTex;
     const floorMat = new THREE.MeshStandardMaterial({
-      color: category === 'cafe' ? '#c7a98c' : category === 'office' ? '#d6d3d1' : '#e7e2d8',
-      roughness: 0.35,
+      map: initialFloorTex,
+      roughness: FLOOR_FINISHES.find((f) => f.id === floorFinishRef.current)?.roughness ?? 0.35,
     });
+    floorMatRef.current = floorMat;
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -270,9 +588,51 @@ export function Room3DWalkthrough({
     rightWall.position.set(8.5, 1.55, 0);
     scene.add(rightWall);
 
-    const woodMat = new THREE.MeshStandardMaterial({ color: '#6b3f24', roughness: 0.45 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.6 });
+    const tierMeta = BUDGET_TIERS.find((t) => t.id === budgetTierRef.current) ?? BUDGET_TIERS[1];
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: tierMeta.woodHex,
+      roughness: tierMeta.woodRoughness,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: tierMeta.darkHex,
+      roughness: 0.35,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: tierMeta.accentHex,
+      roughness: tierMeta.accentRoughness,
+    });
+    woodMatRef.current = woodMat;
+    darkMatRef.current = darkMat;
+    accentMatRef.current = accentMat;
+
+    const sofaMat = new THREE.MeshStandardMaterial({
+      color: sofaColorRef.current,
+      roughness: SOFA_FABRIC_ROUGHNESS[sofaFabricRef.current],
+    });
+    sofaMatRef.current = sofaMat;
+
+    const curtainStyle = CURTAIN_FABRIC_STYLE[curtainFabricRef.current];
+    const curtainMat = new THREE.MeshStandardMaterial({
+      color: curtainColorRef.current,
+      roughness: curtainStyle.roughness,
+      transparent: curtainStyle.opacity < 1,
+      opacity: curtainStyle.opacity,
+    });
+    curtainMatRef.current = curtainMat;
+
+    // Window & Curtains on back wall (visible across categories)
+    const winGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 1.4),
+      new THREE.MeshBasicMaterial({ color: '#bae6fd' }),
+    );
+    winGlass.position.set(1.2, 1.65, -2.97);
+    scene.add(winGlass);
+
+    [-0.25, 2.65].forEach((cx) => {
+      const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 0.08), curtainMat);
+      curtain.position.set(cx, 1.5, -2.9);
+      scene.add(curtain);
+    });
 
     if (category === 'cafe') {
       const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 0.8), woodMat);
@@ -351,15 +711,24 @@ export function Room3DWalkthrough({
       billing.position.set(3.8, 0.525, 0.6);
       scene.add(billing);
     } else {
-      const sofa = new THREE.Mesh(
-        new THREE.BoxGeometry(2.4, 0.75, 0.9),
-        accentMat,
-      );
-      sofa.position.set(-0.2, 0.38, 1.8);
-      scene.add(sofa);
+      // Sofa positioned in clear view on the left/center so colour & fabric changes are immediately visible
+      const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 0.9), sofaMat);
+      sofaBase.position.set(-1.35, 0.21, -0.35);
+      sofaBase.rotation.y = 0.45;
+      scene.add(sofaBase);
+
+      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, 0.2), sofaMat);
+      sofaBack.position.set(-1.55, 0.55, -0.7);
+      sofaBack.rotation.y = 0.45;
+      scene.add(sofaBack);
+
+      const coffee = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 0.6), woodMat);
+      coffee.position.set(-0.75, 0.18, 0.45);
+      coffee.rotation.y = 0.45;
+      scene.add(coffee);
 
       const tv = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.45), woodMat);
-      tv.position.set(-0.2, 0.25, -2.6);
+      tv.position.set(1.3, 0.25, -2.6);
       scene.add(tv);
 
       const bed = new THREE.Mesh(
@@ -373,8 +742,6 @@ export function Room3DWalkthrough({
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
-    let walkYaw = 0;
-    let walkPitch = -0.04;
 
     const onDown = (e: PointerEvent) => {
       dragging = true;
@@ -383,8 +750,11 @@ export function Room3DWalkthrough({
     };
     const onMove = (e: PointerEvent) => {
       if (!dragging) return;
-      walkYaw -= (e.clientX - lastX) * 0.005;
-      walkPitch = Math.max(-0.7, Math.min(0.7, walkPitch - (e.clientY - lastY) * 0.004));
+      walkYawRef.current -= (e.clientX - lastX) * 0.005;
+      walkPitchRef.current = Math.max(
+        -0.7,
+        Math.min(0.7, walkPitchRef.current - (e.clientY - lastY) * 0.004),
+      );
       lastX = e.clientX;
       lastY = e.clientY;
     };
@@ -409,9 +779,20 @@ export function Room3DWalkthrough({
     const speed = 0.055;
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      const preset = LIGHTING_PRESETS[lightingModeRef.current];
+      targetBgColor.set(preset.bgColor);
+      targetAmbientColor.set(preset.ambientColor);
+      targetSunColor.set(preset.sunColor);
+
+      bgColor.lerp(targetBgColor, 0.08);
+      ambient.color.lerp(targetAmbientColor, 0.08);
+      ambient.intensity += (preset.ambientIntensity - ambient.intensity) * 0.08;
+      sun.color.lerp(targetSunColor, 0.08);
+      sun.intensity += (preset.sunIntensity - sun.intensity) * 0.08;
+
       const keys = keysRef.current;
-      const forward = new THREE.Vector3(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
-      const right = new THREE.Vector3(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
+      const forward = new THREE.Vector3(-Math.sin(walkYawRef.current), 0, -Math.cos(walkYawRef.current));
+      const right = new THREE.Vector3(Math.cos(walkYawRef.current), 0, -Math.sin(walkYawRef.current));
       const next = posRef.current.clone();
       if (keys['w'] || keys['arrowup']) next.addScaledVector(forward, speed);
       if (keys['s'] || keys['arrowdown']) next.addScaledVector(forward, -speed);
@@ -423,8 +804,8 @@ export function Room3DWalkthrough({
 
       camera.position.copy(posRef.current);
       camera.rotation.order = 'YXZ';
-      camera.rotation.y = walkYaw;
-      camera.rotation.x = walkPitch;
+      camera.rotation.y = walkYawRef.current;
+      camera.rotation.x = walkPitchRef.current;
       renderer.render(scene, camera);
     };
     animate();
@@ -436,6 +817,22 @@ export function Room3DWalkthrough({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      wallMatRef.current = null;
+      floorMatRef.current = null;
+      sofaMatRef.current = null;
+      curtainMatRef.current = null;
+      woodMatRef.current = null;
+      darkMatRef.current = null;
+      accentMatRef.current = null;
+      floorTexRef.current?.dispose();
+      floorTexRef.current = null;
+      wallMat.dispose();
+      floorMat.dispose();
+      sofaMat.dispose();
+      curtainMat.dispose();
+      woodMat.dispose();
+      darkMat.dispose();
+      accentMat.dispose();
       renderer.dispose();
     };
   }, [mode, category]);
@@ -535,6 +932,35 @@ export function Room3DWalkthrough({
             </div>
           )}
 
+          {/* Day / Evening / Night Lighting Toggle */}
+          <div
+            className="inline-flex rounded-lg border border-slate-200 overflow-hidden"
+            role="group"
+            aria-label="Lighting time of day"
+          >
+            {(
+              [
+                { id: 'day', label: 'Day', icon: Sun },
+                { id: 'evening', label: 'Evening', icon: Sunset },
+                { id: 'night', label: 'Night', icon: Moon },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => updateSettings({ lighting: id })}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 font-medium transition-colors ${
+                  lightingMode === id
+                    ? 'bg-brand-teal text-brand-navy font-semibold'
+                    : 'bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => setMode((m) => (m === 'photo' ? 'walk3d' : 'photo'))}
@@ -581,6 +1007,82 @@ export function Room3DWalkthrough({
             </>
           )}
         </div>
+      </div>
+
+      {/* Wall Paint & Flooring Picker (applies instantly in 3D Walk & persists across views/lighting) */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-brand-navy">
+            <Paintbrush className="w-3.5 h-3.5 text-brand-teal-dark" />
+            Wall Paint:
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {WALL_PAINTS.map((paint) => (
+              <button
+                key={paint.id}
+                type="button"
+                title={paint.label}
+                aria-label={`Wall paint ${paint.label}`}
+                aria-pressed={wallColor === paint.hex}
+                onClick={() => {
+                  updateSettings({ wallColor: paint.hex });
+                  if (mode === 'photo') setMode('walk3d');
+                }}
+                className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                  wallColor === paint.hex
+                    ? 'border-brand-navy scale-110 ring-2 ring-brand-teal'
+                    : 'border-slate-300 hover:scale-105'
+                }`}
+                style={{ backgroundColor: paint.hex }}
+              />
+            ))}
+          </div>
+          <span className="text-slate-500">
+            {WALL_PAINTS.find((p) => p.hex === wallColor)?.label}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-brand-navy">Flooring:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {FLOOR_FINISHES.map((fin) => (
+              <button
+                key={fin.id}
+                type="button"
+                aria-pressed={floorFinish === fin.id}
+                onClick={() => {
+                  updateSettings({ floorTile: fin.id });
+                  if (mode === 'photo') setMode('walk3d');
+                }}
+                className={`px-2.5 py-1 rounded-md font-medium border transition-colors ${
+                  floorFinish === fin.id
+                    ? 'bg-brand-navy text-white border-brand-navy'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {fin.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Live Sofa & Curtain state pills synced with Chat */}
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 px-1">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="w-3 h-3 rounded-full border border-slate-300 inline-block"
+            style={{ backgroundColor: sofaColor }}
+          />
+          <strong>Sofa:</strong> <span className="capitalize">{sofaFabric}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="w-3 h-3 rounded-full border border-slate-300 inline-block"
+            style={{ backgroundColor: curtainColor }}
+          />
+          <strong>Curtains:</strong> <span className="capitalize">{curtainFabric}</span>
+        </span>
       </div>
 
       {/* Viewer Canvas */}

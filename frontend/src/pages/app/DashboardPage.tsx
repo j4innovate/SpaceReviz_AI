@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PlusCircle,
@@ -12,14 +12,83 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  Upload,
+  SlidersHorizontal,
+  Compass,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useAuth } from '../../context/AuthContext';
+import { renderCategoryConceptDataUrl } from '../../utils/categoryRenderGenerator';
+import type { SpaceCategory } from '../../types';
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '01',
+    title: 'Upload Empty Room',
+    desc: 'Add room photo & measurements (ft/m).',
+    icon: Upload,
+  },
+  {
+    step: '02',
+    title: 'Chat & Approve 2D',
+    desc: 'Confirm doors, windows & layout first.',
+    icon: Layers,
+  },
+  {
+    step: '03',
+    title: 'Compare & Edit',
+    desc: 'Slide Before/After & refine details.',
+    icon: SlidersHorizontal,
+  },
+  {
+    step: '04',
+    title: '3D Tour & Share',
+    desc: 'Explore 3D view & share private link.',
+    icon: Compass,
+  },
+] as const;
+
+const CATEGORY_CARDS: {
+  category: SpaceCategory;
+  title: string;
+  subtitle: string;
+}[] = [
+  {
+    category: 'living_room',
+    title: 'Living Room',
+    subtitle: 'Modern Indian residential concepts',
+  },
+  {
+    category: 'office',
+    title: 'Office',
+    subtitle: 'Workstations, reception & cabins',
+  },
+  {
+    category: 'cafe',
+    title: 'Cafe',
+    subtitle: 'Counters, dining & warm lighting',
+  },
+  {
+    category: 'retail',
+    title: 'Retail / Showroom',
+    subtitle: 'Display racks, islands & billing',
+  },
+];
 
 export function DashboardPage() {
   const { user } = useAuth();
   const { projects, sessions, creditsRemaining } = useAppData();
   const [showGuide, setShowGuide] = useState(true);
+
+  const categoryImages = useMemo<Record<SpaceCategory, string>>(
+    () => ({
+      living_room: '/renders/concept_v1.jpg',
+      office: renderCategoryConceptDataUrl('office', 'furnished'),
+      cafe: renderCategoryConceptDataUrl('cafe', 'furnished'),
+      retail: renderCategoryConceptDataUrl('retail', 'furnished'),
+    }),
+    [],
+  );
 
   const jobsInProgress = sessions.filter(
     (s) => s.status === 'queued' || s.status === 'generating',
@@ -81,69 +150,59 @@ export function DashboardPage() {
         </div>
 
         {showGuide && (
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
-              <img
-                src="/renders/empty_room.jpg"
-                alt="Step 1: Empty room photo"
-                className="w-full h-28 object-cover"
-              />
-              <div className="p-2.5 space-y-0.5">
-                <span className="text-[11px] font-bold text-brand-teal-dark">STEP 1</span>
-                <p className="text-xs font-semibold text-brand-navy">Upload Empty Room</p>
-                <p className="text-[11px] text-slate-600">
-                  Add room photo & measurements (ft/m).
-                </p>
+          <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {HOW_IT_WORKS_STEPS.map(({ step, title, desc, icon: Icon }) => (
+              <div
+                key={step}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-start gap-3 transition-all duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-sm"
+              >
+                <div className="p-2 rounded-lg bg-brand-navy text-brand-teal shrink-0">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold tracking-wider text-brand-teal-dark">
+                    STEP {step}
+                  </span>
+                  <p className="text-xs font-semibold text-brand-navy truncate">{title}</p>
+                  <p className="text-[11px] text-slate-600 leading-snug">{desc}</p>
+                </div>
               </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
-              <div className="w-full h-28 bg-white border-b border-slate-200 flex flex-col items-center justify-center p-2 text-center">
-                <Layers className="w-7 h-7 text-brand-navy mb-1" />
-                <span className="text-[11px] font-medium text-slate-700">
-                  “Modern Indian, light colours, pooja corner”
-                </span>
-              </div>
-              <div className="p-2.5 space-y-0.5">
-                <span className="text-[11px] font-bold text-brand-teal-dark">STEP 2</span>
-                <p className="text-xs font-semibold text-brand-navy">Chat & Approve 2D Plan</p>
-                <p className="text-[11px] text-slate-600">
-                  Confirm doors, windows & layout first.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
-              <img
-                src="/renders/concept_v1.jpg"
-                alt="Step 3: AI furnished concept"
-                className="w-full h-28 object-cover"
-              />
-              <div className="p-2.5 space-y-0.5">
-                <span className="text-[11px] font-bold text-brand-teal-dark">STEP 3</span>
-                <p className="text-xs font-semibold text-brand-navy">Compare & Edit</p>
-                <p className="text-[11px] text-slate-600">
-                  Slide Before/After & request targeted edits.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
-              <img
-                src="/renders/concept_v2.jpg"
-                alt="Step 4: Refined concept & share"
-                className="w-full h-28 object-cover"
-              />
-              <div className="p-2.5 space-y-0.5">
-                <span className="text-[11px] font-bold text-brand-teal-dark">STEP 4</span>
-                <p className="text-xs font-semibold text-brand-navy">3D Tour & Share Link</p>
-                <p className="text-[11px] text-slate-600">
-                  Explore 3D view & share privately with client.
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         )}
+      </section>
+
+      {/* Space Category Cards */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-brand-navy">Start by Space Category</h2>
+          <span className="text-xs text-slate-500">Pick a space type to prefill brief &amp; 2D layout</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {CATEGORY_CARDS.map((card) => (
+            <Link
+              key={card.category}
+              to={`/sessions/new?category=${card.category}`}
+              className="group bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs transition-all duration-200 motion-safe:hover:-translate-y-1 hover:shadow-md hover:border-brand-teal flex flex-col"
+            >
+              <div className="h-36 sm:h-40 bg-slate-100 overflow-hidden">
+                <img
+                  src={categoryImages[card.category]}
+                  alt={card.title}
+                  className="w-full h-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-105"
+                />
+              </div>
+              <div className="p-3.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-brand-navy truncate">{card.title}</h3>
+                  <p className="text-xs text-slate-500 truncate">{card.subtitle}</p>
+                </div>
+                <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-brand-teal-dark shrink-0" />
+              </div>
+            </Link>
+          ))}
+        </div>
       </section>
 
       {/* Quota & status summary */}

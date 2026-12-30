@@ -14,6 +14,20 @@ export interface User {
 
 export type SpaceCategory = 'living_room' | 'office' | 'cafe' | 'retail';
 export type MeasurementUnit = 'ft' | 'm';
+export type FloorFinish = 'wood' | 'marble' | 'vitrified_tile' | 'concrete';
+export type LightingMode = 'day' | 'evening' | 'night';
+export type SofaFabric = 'linen' | 'velvet' | 'cotton' | 'leatherette';
+export type CurtainFabric = 'sheer' | 'linen' | 'cotton' | 'blackout';
+
+export interface DesignSettings {
+  wallColor: string;
+  floorTile: FloorFinish;
+  sofaColor: string;
+  sofaFabric: SofaFabric;
+  curtainColor: string;
+  curtainFabric: CurtainFabric;
+  lighting: LightingMode;
+}
 
 export type JobStatus =
   | 'draft'
@@ -69,6 +83,7 @@ export interface ChatMessage {
   sender: 'agent' | 'user';
   text: string;
   timestamp: string;
+  previousSettings?: DesignSettings;
 }
 
 export interface Plan2DFurniture {
@@ -121,6 +136,7 @@ export interface Session {
   title: string;
   status: JobStatus;
   brief: DesignBrief;
+  designSettings: DesignSettings;
   messages: ChatMessage[];
   plan2D: Plan2DLayout;
   versions: ConceptVersion[];
