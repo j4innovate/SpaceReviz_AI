@@ -78,6 +78,9 @@ CREATE TABLE IF NOT EXISTS design_versions (
     is_approved BOOLEAN NOT NULL DEFAULT FALSE,
     model_version TEXT,
     prompt_version TEXT,
+    tokens_input INTEGER NOT NULL DEFAULT 0,
+    tokens_output INTEGER NOT NULL DEFAULT 0,
+    estimated_cost_usd NUMERIC(10, 6) NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

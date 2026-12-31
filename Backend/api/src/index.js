@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 
 const db = require('./db');
+const { getJwtSecret } = require('./utils/auth');
 const authRouter = require('./routes/auth');
 const projectsRouter = require('./routes/projects');
 const roomsRouter = require('./routes/rooms');
@@ -12,6 +13,10 @@ const rendersRouter = require('./routes/renders');
 const sharesRouter = require('./routes/shares');
 const adminRouter = require('./routes/admin');
 const uploadsRouter = require('./routes/uploads');
+const catalogueRouter = require('./routes/catalogue');
+
+// Fail fast at startup if JWT_SECRET is missing
+getJwtSecret();
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -44,7 +49,12 @@ app.use('/api/renders', rendersRouter);
 app.use('/api/shares', sharesRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/uploads', uploadsRouter);
+app.use('/api/catalogue', catalogueRouter);
 
-app.listen(PORT, () => {
-  console.log(`SpaceReviz API listening on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`SpaceReviz API listening on port ${PORT}`);
+  });
+}
+
+module.exports = app;

@@ -1,0 +1,22 @@
+{
+  "room": { "unit": "feet", "length": 14, "width": 12, "height": 10 },
+  "openings": [
+    { "id": "d1", "kind": "door", "wall": "south", "offset": 1, "width": 3, "swing_clearance": 3 },
+    { "id": "w1", "kind": "window", "wall": "north", "offset": 2, "width": 4, "swing_clearance": 2 }
+  ],
+  "furniture": [
+    { "id": "f1", "name": "3-Seater Sofa", "category": "seating", "x": 4, "y": 0.5, "width": 5.5, "depth": 3, "height": 2.8, "rotation_deg": 0, "material": "Beige Linen", "colour": "Beige" },
+    { "id": "f2", "name": "Coffee Table", "category": "table", "x": 10.5, "y": 6, "width": 3, "depth": 2, "height": 1.5, "rotation_deg": 0, "material": "Natural Oak", "colour": "Natural Oak" },
+    { "id": "f3", "name": "Pooja Mandir", "category": "mandir", "x": 0.5, "y": 6, "width": 2.5, "depth": 1.5, "height": 4, "rotation_deg": 0, "material": "Teak", "colour": "Teak" }
+  ],
+  "preferences": {
+    "theme": "Warm Indian",
+    "wall_finish": "Cream Texture Paint",
+    "floor_material": "Italian Marble",
+    "wood_laminate": "Natural Teak",
+    "fabric": "Beige Linen",
+    "pop_ceiling": "Cove Light",
+    "lighting_setup": "Warm",
+    "pooja_corner": true
+  }
+}

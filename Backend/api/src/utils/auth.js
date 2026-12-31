@@ -1,6 +1,12 @@
 const crypto = require('crypto');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'spacereviz_dev_secret_key';
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim()) {
+    throw new Error('JWT_SECRET environment variable is required and must not be empty');
+  }
+  return secret;
+}
 
 /**
  * Hash a plaintext password using scrypt with a random 16-byte salt.
@@ -45,7 +51,7 @@ function signToken(payload, expiresInSeconds = 86400) {
   const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
   const body = _base64UrlEncode(JSON.stringify({ ...payload, exp }));
   const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(`${header}.${body}`)
     .digest('base64')
     .replace(/=/g, '')
@@ -62,7 +68,7 @@ function verifyToken(token) {
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', JWT_SECRET)
+    .createHmac('sha256', getJwtSecret())
     .update(`${header}.${body}`)
     .digest('base64')
     .replace(/=/g, '')
@@ -87,6 +93,7 @@ function verifyToken(token) {
 }
 
 module.exports = {
+  getJwtSecret,
   hashPassword,
   verifyPassword,
   signToken,

@@ -1,9 +1,9 @@
-from typing import List
+from typing import Any, Dict, List
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
-from app.agents.layout_agent import run_layout_agent
+from app.agents.layout_agent import apply_text_revision, generate_mock_layout, run_layout_agent
 from app.schemas.layout import DesignPreferences, Layout2D, Opening, RoomDimensions
 from app.validators.layout_validator import validate_layout_2d
 
@@ -18,6 +18,7 @@ class GenerateLayoutRequest(BaseModel):
     openings: List[Opening] = Field(default_factory=list)
     preferences: DesignPreferences
     max_attempts: int = Field(default=3, ge=1, le=5)
+    use_mock: bool = False
 
 
 @app.get("/health")
@@ -41,7 +42,14 @@ def validate_layout(layout: Layout2D):
 
 @app.post("/generate-layout")
 def generate_layout(payload: GenerateLayoutRequest):
-    """Generate and validate a 2D room layout using Claude and LangGraph."""
+    """Generate and validate a 2D room layout using Claude and LangGraph (or deterministic mock mode)."""
+    if payload.use_mock:
+        return generate_mock_layout(
+            room=payload.room,
+            openings=payload.openings,
+            preferences=payload.preferences,
+        )
+
     result = run_layout_agent(
         room=payload.room,
         openings=payload.openings,
@@ -49,5 +57,31 @@ def generate_layout(payload: GenerateLayoutRequest):
         max_attempts=payload.max_attempts,
     )
     if result.get("error"):
-        raise HTTPException(status_code=503, detail=result["error"])
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "AI_PROVIDER_ERROR", "message": result["error"]},
+        )
+    return result
+
+
+class ReviseTextRequest(BaseModel):
+    """Input payload for natural-language targeted revision of an existing Layout2D."""
+    parent_layout: Dict[str, Any]
+    instruction: str = Field(min_length=2)
+    use_mock: bool = False
+
+
+@app.post("/revise-layout")
+def revise_layout(payload: ReviseTextRequest):
+    """Apply a natural-language change request to an existing 2D layout and validate it."""
+    result = apply_text_revision(
+        parent_layout=payload.parent_layout,
+        instruction=payload.instruction,
+        use_mock=payload.use_mock,
+    )
+    if result.get("error"):
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "AI_PROVIDER_ERROR", "message": result["error"]},
+        )
     return result

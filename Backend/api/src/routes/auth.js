@@ -4,27 +4,31 @@ const { hashPassword, verifyPassword, signToken } = require('../utils/auth');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
-const ALLOWED_ROLES = ['builder', 'staff', 'designer', 'admin'];
+const PUBLIC_REGISTER_ROLES = ['builder', 'staff', 'designer'];
 
-// Register a new user (creates an organisation if organisationName is provided)
+// Register a new user in a newly created organisation (admin and joining existing orgs are disallowed)
 router.post('/register', async (req, res) => {
-  const { name, email, password, role = 'builder', organisationId = null, organisationName = null } = req.body;
+  const { name, email, password, role = 'builder', organisationName = null } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'name, email, and password are required' });
   }
-  if (!ALLOWED_ROLES.includes(role)) {
+  if (String(password).length < 8) {
+    return res.status(400).json({ error: 'PASSWORD_TOO_SHORT', message: 'Password must be at least 8 characters' });
+  }
+  if (role === 'admin') {
+    return res.status(403).json({ error: 'ADMIN_REGISTRATION_FORBIDDEN' });
+  }
+  if (!PUBLIC_REGISTER_ROLES.includes(role)) {
     return res.status(400).json({ error: 'INVALID_ROLE' });
   }
 
   try {
-    let orgId = organisationId;
-    if (!orgId && organisationName) {
-      const orgRes = await db.query(
-        'INSERT INTO organisations (name) VALUES ($1) RETURNING id',
-        [organisationName]
-      );
-      orgId = orgRes.rows[0].id;
-    }
+    const orgLabel = (organisationName && String(organisationName).trim()) || `${String(name).trim()} Organisation`;
+    const orgRes = await db.query(
+      'INSERT INTO organisations (name) VALUES ($1) RETURNING id',
+      [orgLabel]
+    );
+    const orgId = orgRes.rows[0].id;
 
     const passwordHash = hashPassword(password);
     const userRes = await db.query(

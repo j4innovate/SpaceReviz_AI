@@ -20,11 +20,11 @@ from typing import Optional
 import psycopg
 from dotenv import load_dotenv
 
-load_dotenv()
+AGENT_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(AGENT_DIR / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 BLENDER_BIN = os.getenv("BLENDER_PATH", "blender")
-AGENT_DIR = Path(__file__).resolve().parent.parent
 BLENDER_SCRIPT = AGENT_DIR / "blender" / "render_room.py"
 STORAGE_RENDERS_DIR = AGENT_DIR.parent / "storage" / "renders"
 
