@@ -4,6 +4,7 @@ const { spawnSync } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
 
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
 const app = require('../src/index');
 
 let server;
@@ -46,8 +47,8 @@ test.after(async () => {
   }
 });
 
-test('1. Server refuses to start if JWT_SECRET is missing', () => {
-  const child = spawnSync(
+test('1. Server refuses to start if JWT_SECRET is missing or shorter than 32 characters', () => {
+  const missing = spawnSync(
     process.execPath,
     [
       '-e',
@@ -59,8 +60,23 @@ test('1. Server refuses to start if JWT_SECRET is missing', () => {
       encoding: 'utf8',
     }
   );
-  assert.notEqual(child.status, 0);
-  assert.match(child.stderr, /JWT_SECRET/);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /JWT_SECRET/);
+
+  const tooShort = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      "const { getJwtSecret } = require('./src/utils/auth'); getJwtSecret();",
+    ],
+    {
+      cwd: path.resolve(__dirname, '..'),
+      env: { ...process.env, JWT_SECRET: 'short_secret_under_32_chars' },
+      encoding: 'utf8',
+    }
+  );
+  assert.notEqual(tooShort.status, 0);
+  assert.match(tooShort.stderr, /32 characters/);
 });
 
 test('2. Public register forbids admin role and ignores organisationId in body', async () => {
@@ -236,4 +252,78 @@ test('5. Upload path traversal and invalid roomId/fileType are blocked', async (
   const badSignedKey = await apiFetch('/api/uploads/signed-url?key=../../.env', { token });
   assert.equal(badSignedKey.status, 400);
   assert.equal(badSignedKey.data.error, 'INVALID_STORAGE_KEY');
+});
+
+test('6. Phase 1: JWT alg:none/wrong-claims rejected, headers/CORS/password-cap/error-handler enforced', async () => {
+  const jwt = require('jsonwebtoken');
+
+  // alg: none forged token
+  const fakeHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+  const fakePayload = Buffer.from(
+    JSON.stringify({ userId: '00000000-0000-0000-0000-000000000001', role: 'admin', iss: 'spacereviz-api', aud: 'spacereviz-clients' })
+  ).toString('base64url');
+  const algNoneRes = await apiFetch('/api/auth/me', { token: `${fakeHeader}.${fakePayload}.` });
+  assert.equal(algNoneRes.status, 401);
+
+  // Wrong secret token
+  const wrongSecretToken = jwt.sign(
+    { userId: '00000000-0000-0000-0000-000000000001', role: 'admin' },
+    'different_secret_key_that_is_also_32_characters',
+    { algorithm: 'HS256', issuer: 'spacereviz-api', audience: 'spacereviz-clients' }
+  );
+  const wrongSecretRes = await apiFetch('/api/auth/me', { token: wrongSecretToken });
+  assert.equal(wrongSecretRes.status, 401);
+
+  // Valid secret but wrong audience/issuer
+  const wrongClaimToken = jwt.sign(
+    { userId: '00000000-0000-0000-0000-000000000001', role: 'admin' },
+    process.env.JWT_SECRET,
+    { algorithm: 'HS256', issuer: 'other-issuer', audience: 'other-audience' }
+  );
+  const wrongClaimRes = await apiFetch('/api/auth/me', { token: wrongClaimToken });
+  assert.equal(wrongClaimRes.status, 401);
+
+  // Helmet security header on /health
+  const healthRes = await fetch(`${baseUrl}/health`);
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+
+  // Disallowed CORS origin rejected cleanly
+  const corsRes = await fetch(`${baseUrl}/health`, {
+    headers: { Origin: 'https://evil.example.com' },
+  });
+  assert.equal(corsRes.status, 403);
+  const corsBody = await corsRes.json();
+  assert.equal(corsBody.error, 'CORS_ORIGIN_NOT_ALLOWED');
+
+  // Oversized password rejected cleanly
+  const longPwd = 'A'.repeat(129);
+  const regLong = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Long', email: `long_${Date.now()}@test.local`, password: longPwd },
+  });
+  assert.equal(regLong.status, 400);
+  assert.equal(regLong.data.error, 'PASSWORD_TOO_LONG');
+
+  const loginLong = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'nobody@test.local', password: longPwd },
+  });
+  assert.equal(loginLong.status, 401);
+  assert.equal(loginLong.data.error, 'INVALID_CREDENTIALS');
+
+  // Malformed JSON returns 400 without internal error message
+  const badJsonRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{bad json',
+  });
+  assert.equal(badJsonRes.status, 400);
+  const badJsonBody = await badJsonRes.json();
+  assert.deepEqual(badJsonBody, { error: 'INVALID_JSON' });
+
+  // Unknown route returns 404 NOT_FOUND
+  const notFound = await apiFetch('/api/does-not-exist');
+  assert.equal(notFound.status, 404);
+  assert.deepEqual(notFound.data, { error: 'NOT_FOUND' });
 });

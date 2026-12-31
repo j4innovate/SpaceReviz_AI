@@ -29,7 +29,8 @@ router.get('/', async (req, res) => {
     const result = await db.query(sql, params);
     return res.json({ items: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[catalogue]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -48,7 +49,8 @@ router.post('/', async (req, res) => {
     );
     return res.status(201).json({ item: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[catalogue]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

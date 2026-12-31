@@ -1,10 +1,11 @@
 const express = require('express');
 const db = require('../db');
-const { hashPassword, verifyPassword, signToken } = require('../utils/auth');
+const { hashPassword, verifyPassword, DUMMY_PASSWORD_HASH, signToken } = require('../utils/auth');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 const PUBLIC_REGISTER_ROLES = ['builder', 'staff', 'designer'];
+const MAX_PASSWORD_LENGTH = 128;
 
 // Register a new user in a newly created organisation (admin and joining existing orgs are disallowed)
 router.post('/register', async (req, res) => {
@@ -14,6 +15,9 @@ router.post('/register', async (req, res) => {
   }
   if (String(password).length < 8) {
     return res.status(400).json({ error: 'PASSWORD_TOO_SHORT', message: 'Password must be at least 8 characters' });
+  }
+  if (String(password).length > MAX_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: 'PASSWORD_TOO_LONG', message: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` });
   }
   if (role === 'admin') {
     return res.status(403).json({ error: 'ADMIN_REGISTRATION_FORBIDDEN' });
@@ -50,7 +54,8 @@ router.post('/register', async (req, res) => {
     if (err.code === '23505') {
       return res.status(409).json({ error: 'EMAIL_ALREADY_EXISTS' });
     }
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[auth/register]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -60,6 +65,9 @@ router.post('/login', async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'email and password are required' });
   }
+  if (String(password).length > MAX_PASSWORD_LENGTH) {
+    return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+  }
 
   try {
     const result = await db.query(
@@ -67,11 +75,13 @@ router.post('/login', async (req, res) => {
       [email.toLowerCase().trim()]
     );
     if (result.rows.length === 0) {
+      // Run scrypt against dummy hash so response timing is closer to a real password check
+      verifyPassword(String(password), DUMMY_PASSWORD_HASH);
       return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
     }
 
     const user = result.rows[0];
-    if (!verifyPassword(password, user.password_hash)) {
+    if (!verifyPassword(String(password), user.password_hash)) {
       return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
     }
 
@@ -92,7 +102,8 @@ router.post('/login', async (req, res) => {
       token,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[auth/login]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -108,7 +119,8 @@ router.get('/me', requireAuth, async (req, res) => {
     }
     return res.json({ user: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[auth/me]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

@@ -36,7 +36,8 @@ router.get('/summary', async (req, res) => {
       jobs: jobsRes.rows[0],
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[projects]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -49,7 +50,8 @@ router.get('/', async (req, res) => {
     );
     return res.json({ projects: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[projects]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -71,7 +73,8 @@ router.post('/', async (req, res) => {
     );
     return res.status(201).json({ project: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[projects]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

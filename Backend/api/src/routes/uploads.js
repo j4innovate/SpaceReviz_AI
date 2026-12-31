@@ -106,7 +106,8 @@ router.post('/rooms/:roomId', async (req, res) => {
       room: updateRes.rows[0],
     });
   } catch (err) {
-    return res.status(500).json({ error: 'UPLOAD_ERROR', message: err.message });
+    console.error('[uploads]', err);
+    return res.status(500).json({ error: 'UPLOAD_ERROR' });
   }
 });
 
@@ -148,7 +149,8 @@ router.get('/signed-url', async (req, res) => {
 
     return res.json({ signedUrl: buildSignedUrl(key) });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[uploads]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -176,6 +178,8 @@ router.get('/file', (req, res) => {
     return res.status(404).json({ error: 'FILE_NOT_FOUND' });
   }
 
+  // Allow cross-origin frontend apps to render private signed images/assets
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   return res.sendFile(resolvedPath);
 });
 

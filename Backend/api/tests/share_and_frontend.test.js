@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
 const app = require('../src/index');
 const db = require('../src/db');
 
@@ -148,10 +149,25 @@ test('2. Customer share page loads only its own approved render images securely 
     assert.ok(pubView.data.render);
     assert.equal(pubView.data.render.imageUrls.length, 1);
 
-    // Customer loads the render image URL without login
-    const imgRes = await apiFetch(pubView.data.render.imageUrls[0]);
-    assert.equal(imgRes.status, 200);
-    assert.equal(imgRes.data.toString('utf8'), 'PNG_TEST_BYTES');
+    // Customer loads the render image URL without login and gets cross-origin CORP header
+    const rawImgRes = await fetch(`${baseUrl}${pubView.data.render.imageUrls[0]}`);
+    assert.equal(rawImgRes.status, 200);
+    assert.equal(rawImgRes.headers.get('cross-origin-resource-policy'), 'cross-origin');
+    const imgBytes = Buffer.from(await rawImgRes.arrayBuffer());
+    assert.equal(imgBytes.toString('utf8'), 'PNG_TEST_BYTES');
+
+    // Private signed file route also sets cross-origin CORP header for frontend rendering
+    const signedRes = await apiFetch(`/api/uploads/signed-url?key=${encodeURIComponent(renderKey)}`, { token });
+    assert.equal(signedRes.status, 200);
+    const rawSignedFile = await fetch(`${baseUrl}${signedRes.data.signedUrl}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(rawSignedFile.status, 200);
+    assert.equal(rawSignedFile.headers.get('cross-origin-resource-policy'), 'cross-origin');
+
+    // Non-image routes stay same-origin (Helmet default)
+    const healthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(healthRes.headers.get('cross-origin-resource-policy'), 'same-origin');
 
     // Customer cannot use the share token to access an unrelated file or traverse paths
     const unrelated = await apiFetch(`/api/shares/${shareToken}/assets?key=renders/other.png`);

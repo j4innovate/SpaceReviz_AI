@@ -19,7 +19,8 @@ router.get('/project/:projectId', async (req, res) => {
     );
     return res.json({ rooms: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[rooms]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -39,7 +40,8 @@ router.get('/:id', async (req, res) => {
     }
     return res.json({ room: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[rooms]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -93,7 +95,8 @@ router.post('/', async (req, res) => {
     );
     return res.status(201).json({ room: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[rooms]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -138,7 +141,8 @@ router.post('/:id/confirm-features', async (req, res) => {
     }
     return res.json({ room: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[rooms]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

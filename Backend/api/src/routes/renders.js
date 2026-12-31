@@ -89,7 +89,8 @@ router.get('/session/:sessionId', async (req, res) => {
     );
     return res.json({ jobs: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[renders]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -114,7 +115,8 @@ router.get('/:id', async (req, res) => {
     }
     return res.json({ job: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[renders]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

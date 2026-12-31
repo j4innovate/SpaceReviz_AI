@@ -2,9 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
 const app = require('../src/index');
+
+function resolvePythonBin(agentDir) {
+  if (process.env.PYTHON_BIN && process.env.PYTHON_BIN.trim()) {
+    return process.env.PYTHON_BIN.trim();
+  }
+  const winVenv = path.join(agentDir, '.venv', 'Scripts', 'python.exe');
+  if (fs.existsSync(winVenv)) return winVenv;
+  const posixVenv = path.join(agentDir, '.venv', 'bin', 'python');
+  if (fs.existsSync(posixVenv)) return posixVenv;
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
 
 let apiServer;
 let apiBaseUrl;
@@ -42,7 +55,7 @@ test.before(async () => {
 
   // Start FastAPI agent on port 8000 if not already listening
   const agentDir = path.resolve(__dirname, '../../agent');
-  const pyExe = path.join(agentDir, '.venv', 'Scripts', 'python.exe');
+  const pyExe = resolvePythonBin(agentDir);
   agentProc = spawn(pyExe, ['-m', 'uvicorn', 'app.main:app', '--app-dir', agentDir, '--port', '8000'], {
     stdio: 'ignore',
   });

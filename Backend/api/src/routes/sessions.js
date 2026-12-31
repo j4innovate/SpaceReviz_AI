@@ -21,7 +21,8 @@ router.get('/room/:roomId', async (req, res) => {
     );
     return res.json({ sessions: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -51,7 +52,8 @@ router.post('/', async (req, res) => {
     );
     return res.status(201).json({ session: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -77,7 +79,8 @@ router.patch('/:id/preferences', async (req, res) => {
     }
     return res.json({ session: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -105,7 +108,8 @@ router.get('/:id', async (req, res) => {
       versions: versionsRes.rows,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -196,7 +200,8 @@ router.post('/:id/versions', async (req, res) => {
       validation,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'VALIDATION_OR_DB_ERROR', message: err.message });
+    console.error('[sessions/validate]', err);
+    return res.status(500).json({ error: 'VALIDATION_OR_DB_ERROR' });
   }
 });
 
@@ -230,7 +235,8 @@ router.post('/:id/versions/:versionId/approve', async (req, res) => {
 
     return res.json({ approved: true, versionId: req.params.versionId });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -393,7 +399,8 @@ router.post('/:id/generate', async (req, res) => {
       attempts: generated.attempts,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'GENERATION_ERROR', message: err.message });
+    console.error('[sessions/generate]', err);
+    return res.status(500).json({ error: 'GENERATION_ERROR' });
   }
 });
 
@@ -560,7 +567,8 @@ router.post('/:id/versions/:versionId/revise-text', async (req, res) => {
       estimatedCostUsd: costUsd,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'REVISION_ERROR', message: err.message });
+    console.error('[sessions/revise-text]', err);
+    return res.status(500).json({ error: 'REVISION_ERROR' });
   }
 });
 
@@ -639,7 +647,8 @@ router.post('/:id/versions/:versionId/revise', async (req, res) => {
       validation,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'REVISION_ERROR', message: err.message });
+    console.error('[sessions/revise-text]', err);
+    return res.status(500).json({ error: 'REVISION_ERROR' });
   }
 });
 
@@ -668,7 +677,8 @@ router.get('/:id/compare', async (req, res) => {
       revisedVersion: result.rows[1],
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[sessions]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

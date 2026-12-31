@@ -32,7 +32,8 @@ router.get('/dashboard', async (req, res) => {
       totalCostUsd: jobsRes.rows[0].total_cost_usd,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -44,7 +45,8 @@ router.get('/organisations', async (req, res) => {
     );
     return res.json({ organisations: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -79,7 +81,8 @@ router.patch('/organisations/:id/limits', async (req, res) => {
     );
     return res.json({ organisation: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -92,7 +95,8 @@ router.get('/render-jobs', async (req, res) => {
       : await db.query('SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 100');
     return res.json({ jobs: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -114,7 +118,8 @@ router.post('/render-jobs/:id/retry', async (req, res) => {
     }
     return res.json({ retried: true, job: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -127,7 +132,8 @@ router.get('/catalogue', async (req, res) => {
       : await db.query('SELECT id, category, name, theme, licence_type, price_band, approval_status, created_at FROM catalogue_items ORDER BY created_at DESC');
     return res.json({ items: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -151,7 +157,8 @@ router.patch('/catalogue/:id/approval', async (req, res) => {
     }
     return res.json({ item: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[admin]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 

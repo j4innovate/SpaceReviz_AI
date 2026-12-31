@@ -39,7 +39,8 @@ router.get('/session/:sessionId', requireAuth, async (req, res) => {
     );
     return res.json({ shares: result.rows });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[shares]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -83,7 +84,8 @@ router.post('/', requireAuth, async (req, res) => {
       shareToken: rawToken,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[shares]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -154,7 +156,8 @@ router.get('/:token', async (req, res) => {
       render,
     });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[shares]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -218,9 +221,12 @@ router.get('/:token/assets', async (req, res) => {
       return res.status(404).json({ error: 'FILE_NOT_FOUND' });
     }
 
+    // Allow cross-origin frontend apps to render approved share images
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return res.sendFile(resolvedPath);
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[shares]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
@@ -245,7 +251,8 @@ router.post('/:id/revoke', requireAuth, async (req, res) => {
     }
     return res.json({ revoked: true, share: result.rows[0] });
   } catch (err) {
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[shares]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
   }
 });
 
