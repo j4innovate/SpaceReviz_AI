@@ -4,6 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const {
+  isValidShareToken,
+  validateBody,
+  validateUuidParam,
+  createShareSchema,
+} = require('../utils/validation');
 
 const router = express.Router();
 const STORAGE_ROOT = path.resolve(__dirname, '../../../storage');
@@ -25,7 +31,11 @@ function _resolveSafeStoragePath(storageKey) {
 }
 
 // List share links for an authorised design session
-router.get('/session/:sessionId', requireAuth, async (req, res) => {
+router.get(
+  '/session/:sessionId',
+  requireAuth,
+  validateUuidParam('sessionId', 'INVALID_SESSION_ID'),
+  async (req, res) => {
   try {
     const result = await db.query(
       `SELECT sl.id, sl.session_id, sl.version_id, sl.expires_at, sl.revoked_at, sl.created_at
@@ -45,11 +55,8 @@ router.get('/session/:sessionId', requireAuth, async (req, res) => {
 });
 
 // Create a private share link for an approved design version owned by the user's organisation
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, validateBody(createShareSchema), async (req, res) => {
   const { sessionId, versionId, expiresInHours = 168 } = req.body;
-  if (!sessionId || !versionId) {
-    return res.status(400).json({ error: 'sessionId and versionId are required' });
-  }
 
   try {
     const versionRes = await db.query(
@@ -79,6 +86,16 @@ router.post('/', requireAuth, async (req, res) => {
       [sessionId, versionId, tokenHash, expiresAt]
     );
 
+    await db.query(
+      `INSERT INTO audit_logs (organisation_id, actor_id, action, metadata)
+       VALUES ($1, $2, 'share_link_created', $3)`,
+      [
+        req.user.organisationId,
+        req.user.userId,
+        JSON.stringify({ shareId: insertRes.rows[0].id, sessionId, versionId }),
+      ]
+    );
+
     return res.status(201).json({
       share: insertRes.rows[0],
       shareToken: rawToken,
@@ -91,6 +108,9 @@ router.post('/', requireAuth, async (req, res) => {
 
 // Public customer view: access shared design without login using token
 router.get('/:token', async (req, res) => {
+  if (!isValidShareToken(req.params.token)) {
+    return res.status(400).json({ error: 'INVALID_SHARE_TOKEN' });
+  }
   const tokenHash = _hashToken(req.params.token);
   try {
     const linkRes = await db.query(
@@ -122,7 +142,7 @@ router.get('/:token', async (req, res) => {
     }
 
     const renderRes = await db.query(
-      `SELECT id, status, output_360_keys, thumbnail_key, created_at
+      `SELECT id, status, output_360_keys, thumbnail_key, glb_key, walkthrough_meta_json, created_at
        FROM render_jobs
        WHERE version_id = $1 AND status = 'completed'
        ORDER BY created_at DESC LIMIT 1`,
@@ -139,6 +159,10 @@ router.get('/:token', async (req, res) => {
         thumbnailUrl: job.thumbnail_key
           ? `/api/shares/${req.params.token}/assets?key=${encodeURIComponent(job.thumbnail_key)}`
           : null,
+        glbUrl: job.glb_key
+          ? `/api/shares/${req.params.token}/assets?key=${encodeURIComponent(job.glb_key)}`
+          : null,
+        walkthroughMeta: job.walkthrough_meta_json || null,
       };
     }
 
@@ -163,6 +187,9 @@ router.get('/:token', async (req, res) => {
 
 // Public customer render asset endpoint: serves ONLY approved render images belonging to this valid share token
 router.get('/:token/assets', async (req, res) => {
+  if (!isValidShareToken(req.params.token)) {
+    return res.status(400).json({ error: 'INVALID_SHARE_TOKEN' });
+  }
   const { key } = req.query;
   if (!key || typeof key !== 'string') {
     return res.status(400).json({ error: 'key query parameter is required' });
@@ -197,7 +224,7 @@ router.get('/:token/assets', async (req, res) => {
     }
 
     const renderRes = await db.query(
-      `SELECT output_360_keys, thumbnail_key
+      `SELECT output_360_keys, thumbnail_key, glb_key
        FROM render_jobs
        WHERE version_id = $1 AND status = 'completed'
        ORDER BY created_at DESC LIMIT 1`,
@@ -211,6 +238,7 @@ router.get('/:token/assets', async (req, res) => {
     const allowedKeys = new Set([
       ...(Array.isArray(job.output_360_keys) ? job.output_360_keys : []),
       ...(job.thumbnail_key ? [job.thumbnail_key] : []),
+      ...(job.glb_key ? [job.glb_key] : []),
     ]);
 
     if (!allowedKeys.has(key)) {
@@ -221,8 +249,11 @@ router.get('/:token/assets', async (req, res) => {
       return res.status(404).json({ error: 'FILE_NOT_FOUND' });
     }
 
-    // Allow cross-origin frontend apps to render approved share images
+    // Allow cross-origin frontend apps to render approved share images & GLB walkthroughs
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    if (resolvedPath.toLowerCase().endsWith('.glb')) {
+      res.type('model/gltf-binary');
+    }
     return res.sendFile(resolvedPath);
   } catch (err) {
     console.error('[shares]', err);
@@ -231,7 +262,7 @@ router.get('/:token/assets', async (req, res) => {
 });
 
 // Revoke an active share link owned by the user's organisation
-router.post('/:id/revoke', requireAuth, async (req, res) => {
+router.post('/:id/revoke', requireAuth, validateUuidParam('id', 'INVALID_SHARE_ID'), async (req, res) => {
   try {
     const result = await db.query(
       `UPDATE share_links sl
@@ -249,6 +280,11 @@ router.post('/:id/revoke', requireAuth, async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'SHARE_LINK_NOT_FOUND_OR_ALREADY_REVOKED' });
     }
+    await db.query(
+      `INSERT INTO audit_logs (organisation_id, actor_id, action, metadata)
+       VALUES ($1, $2, 'share_link_revoked', $3)`,
+      [req.user.organisationId, req.user.userId, JSON.stringify({ shareId: req.params.id })]
+    );
     return res.json({ revoked: true, share: result.rows[0] });
   } catch (err) {
     console.error('[shares]', err);

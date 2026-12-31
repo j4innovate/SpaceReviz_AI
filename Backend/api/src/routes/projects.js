@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { validateBody, createProjectSchema } = require('../utils/validation');
 
 const router = express.Router();
 
@@ -56,14 +57,8 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new project inside the logged-in user's organisation
-router.post('/', async (req, res) => {
+router.post('/', validateBody(createProjectSchema), async (req, res) => {
   const { name, unitSystem = 'feet' } = req.body;
-  if (!name) {
-    return res.status(400).json({ error: 'name is required' });
-  }
-  if (!['feet', 'metres'].includes(unitSystem)) {
-    return res.status(400).json({ error: 'unitSystem must be "feet" or "metres"' });
-  }
   try {
     const result = await db.query(
       `INSERT INTO projects (organisation_id, name, unit_system, created_by)

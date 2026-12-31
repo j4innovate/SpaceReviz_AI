@@ -1,9 +1,14 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const {
+  validateBody,
+  validateUuidParam,
+  updateOrgLimitsSchema,
+  catalogueApprovalSchema,
+} = require('../utils/validation');
 
 const router = express.Router();
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // All admin routes require J4_Innovate admin role
 router.use(requireAuth, requireRole('admin'));
@@ -51,17 +56,12 @@ router.get('/organisations', async (req, res) => {
 });
 
 // Update organisation token limit or active status
-router.patch('/organisations/:id/limits', async (req, res) => {
-  if (!UUID_RE.test(req.params.id)) {
-    return res.status(400).json({ error: 'INVALID_ORGANISATION_ID' });
-  }
-  const { tokenLimit, isActive } = req.body;
-  if (tokenLimit !== undefined && tokenLimit !== null && (!Number.isInteger(tokenLimit) || tokenLimit < 0)) {
-    return res.status(400).json({ error: 'INVALID_TOKEN_LIMIT' });
-  }
-  if (isActive !== undefined && isActive !== null && typeof isActive !== 'boolean') {
-    return res.status(400).json({ error: 'INVALID_IS_ACTIVE' });
-  }
+router.patch(
+  '/organisations/:id/limits',
+  validateUuidParam('id', 'INVALID_ORGANISATION_ID'),
+  validateBody(updateOrgLimitsSchema),
+  async (req, res) => {
+    const { tokenLimit, isActive } = req.body;
   try {
     const result = await db.query(
       `UPDATE organisations
@@ -101,10 +101,7 @@ router.get('/render-jobs', async (req, res) => {
 });
 
 // Retry a failed render job
-router.post('/render-jobs/:id/retry', async (req, res) => {
-  if (!UUID_RE.test(req.params.id)) {
-    return res.status(400).json({ error: 'INVALID_JOB_ID' });
-  }
+router.post('/render-jobs/:id/retry', validateUuidParam('id', 'INVALID_JOB_ID'), async (req, res) => {
   try {
     const result = await db.query(
       `UPDATE render_jobs
@@ -138,14 +135,12 @@ router.get('/catalogue', async (req, res) => {
 });
 
 // Approve or reject a pending catalogue item after licence, size, and price check
-router.patch('/catalogue/:id/approval', async (req, res) => {
-  if (!UUID_RE.test(req.params.id)) {
-    return res.status(400).json({ error: 'INVALID_CATALOGUE_ITEM_ID' });
-  }
-  const { approvalStatus } = req.body;
-  if (!['approved', 'rejected'].includes(approvalStatus)) {
-    return res.status(400).json({ error: 'approvalStatus must be "approved" or "rejected"' });
-  }
+router.patch(
+  '/catalogue/:id/approval',
+  validateUuidParam('id', 'INVALID_CATALOGUE_ITEM_ID'),
+  validateBody(catalogueApprovalSchema),
+  async (req, res) => {
+    const { approvalStatus } = req.body;
   try {
     const result = await db.query(
       `UPDATE catalogue_items SET approval_status = $1 WHERE id = $2

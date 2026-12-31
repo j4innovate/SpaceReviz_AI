@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
+process.env.AGENT_INTERNAL_API_KEY = process.env.AGENT_INTERNAL_API_KEY || 'test_only_agent_internal_api_key_32_chars_min';
 const app = require('../src/index');
 
 let server;
@@ -77,6 +78,21 @@ test('1. Server refuses to start if JWT_SECRET is missing or shorter than 32 cha
   );
   assert.notEqual(tooShort.status, 0);
   assert.match(tooShort.stderr, /32 characters/);
+
+  const missingAgentKey = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      "delete process.env.AGENT_INTERNAL_API_KEY; const { getAgentInternalApiKey } = require('./src/utils/auth'); getAgentInternalApiKey();",
+    ],
+    {
+      cwd: path.resolve(__dirname, '..'),
+      env: { ...process.env, AGENT_INTERNAL_API_KEY: '' },
+      encoding: 'utf8',
+    }
+  );
+  assert.notEqual(missingAgentKey.status, 0);
+  assert.match(missingAgentKey.stderr, /AGENT_INTERNAL_API_KEY/);
 });
 
 test('2. Public register forbids admin role and ignores organisationId in body', async () => {
@@ -110,7 +126,7 @@ test('2. Public register forbids admin role and ignores organisationId in body',
   const orgA = regA.data.user.organisation_id;
   assert.ok(orgA);
 
-  // Register User B trying to join Org A via organisationId in body
+  // Register User B trying to join Org A via unknown organisationId field -> rejected by strict schema
   const regB = await apiFetch('/api/auth/register', {
     method: 'POST',
     body: {
@@ -121,8 +137,8 @@ test('2. Public register forbids admin role and ignores organisationId in body',
       organisationId: orgA,
     },
   });
-  assert.equal(regB.status, 201);
-  assert.notEqual(regB.data.user.organisation_id, orgA);
+  assert.equal(regB.status, 400);
+  assert.equal(regB.data.error, 'VALIDATION_ERROR');
 });
 
 test('3. Protected routes require login (401 without token)', async () => {
@@ -145,9 +161,13 @@ test('3. Protected routes require login (401 without token)', async () => {
     assert.equal(res.status, 401, `Expected 401 for ${method} ${route}, got ${res.status}`);
   }
 
-  // Public customer share route remains accessible without login (returns 404 for unknown token, not 401)
-  const shareRes = await apiFetch('/api/shares/nonexistent-public-token');
-  assert.equal(shareRes.status, 404);
+  // Public customer share route remains accessible without login (returns 400 for malformed token, 404 for unknown valid-format token)
+  const shareMalformed = await apiFetch('/api/shares/nonexistent-public-token');
+  assert.equal(shareMalformed.status, 400);
+  assert.equal(shareMalformed.data.error, 'INVALID_SHARE_TOKEN');
+
+  const shareUnknown = await apiFetch('/api/shares/' + 'a'.repeat(48));
+  assert.equal(shareUnknown.status, 404);
 });
 
 test('4. Organisation isolation: Org B cannot read or mutate Org A resources and body orgId is ignored', async () => {
@@ -167,11 +187,20 @@ test('4. Organisation isolation: Org B cannot read or mutate Org A resources and
   const tokenB = regB.data.token;
   const orgB = regB.data.user.organisation_id;
 
-  // User B tries to create a project passing Org A's organisationId in body -> must create under Org B
-  const projB = await apiFetch('/api/projects', {
+  // User B tries to create a project passing spoofed organisationId / createdBy -> rejected by strict schema
+  const spoofedProj = await apiFetch('/api/projects', {
     method: 'POST',
     token: tokenB,
     body: { organisationId: orgA, createdBy: regA.data.user.id, name: 'Spoofed Org Project' },
+  });
+  assert.equal(spoofedProj.status, 400);
+  assert.equal(spoofedProj.data.error, 'VALIDATION_ERROR');
+
+  // Valid project creation by User B creates strictly under Org B
+  const projB = await apiFetch('/api/projects', {
+    method: 'POST',
+    token: tokenB,
+    body: { name: 'Org B Project' },
   });
   assert.equal(projB.status, 201);
   assert.equal(projB.data.project.organisation_id, orgB);

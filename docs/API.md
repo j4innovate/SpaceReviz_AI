@@ -156,12 +156,39 @@
 
 ### `GET /api/renders/session/:sessionId`
 * **Auth:** Bearer Token
-* **Output (`200`):** `{ "jobs": [ ... ] }`
+* **Output (`200`):** `{ "jobs": [ { "id", "version_id", "status", "retry_count", "output_360_keys", "thumbnail_key", "glb_key", "walkthrough_meta_json", "estimated_cost_usd", "error_message", "created_at", "updated_at" } ] }`
 
 ### `GET /api/renders/:id`
-* **Auth:** Bearer Token
-* **Output (`200`):** `{ "job": { ... } }`
+* **Auth:** Bearer Token (exempt from global rate limit so polling is safe)
+* **Output (`200`):** `{ "job": { "id", "version_id", "status", "retry_count", "output_360_keys", "thumbnail_key", "glb_key", "walkthrough_meta_json", "estimated_cost_usd", "error_message", "created_at", "updated_at" } }`
 * **Errors:** `401` unauthorized, `404` `JOB_NOT_FOUND`
+
+#### Builder 3D Walkthrough Preview Flow
+1. Poll `GET /api/renders/:id` until `job.status === "completed"` and `job.glb_key` is present.
+2. Request a short-lived signed URL: `GET /api/uploads/signed-url?key=<encodeURIComponent(job.glb_key)>`.
+3. Fetch the `.glb` binary from `signedUrl` with `Authorization: Bearer <jwt_token>` (`Content-Type: model/gltf-binary`, `Cross-Origin-Resource-Policy: cross-origin`).
+4. Load into Three.js (`GLTFLoader` + `DRACOLoader`) using `job.walkthrough_meta_json` for spawn, eye height (`1.6` m), and collision boxes.
+
+#### `walkthrough_meta_json` / `walkthroughMeta` Contract
+```json
+{
+  "units": "metres",
+  "axes": {
+    "gltfRight": "+X",
+    "gltfUp": "+Y",
+    "gltfForward": "-Z",
+    "roomToGltf": "gltfX = roomX, gltfY = roomZ, gltfZ = -roomY"
+  },
+  "eyeHeight": 1.6,
+  "roomName": "Living Room",
+  "bounds": { "length": 4.267, "width": 3.658, "height": 3.048 },
+  "rooms": [{ "name": "Living Room", "areaSqM": 15.608, "bounds": { "minX": 0.0, "maxX": 4.267, "minY": 0.0, "maxY": 3.658 } }],
+  "spawn": { "x": 0.762, "y": 0.8, "z": 1.6 },
+  "lightingSetup": "Warm",
+  "doorways": [{ "id": "d1", "wall": "south", "minX": 0.305, "maxX": 1.219, "minY": -0.2, "maxY": 0.2 }],
+  "colliders": [{ "id": "f1", "name": "3-Seater Sofa", "kind": "furniture|wall", "minX": 1.219, "maxX": 2.896, "minY": 0.152, "maxY": 1.067 }]
+}
+```
 
 ---
 
@@ -178,14 +205,14 @@
 * **Errors:** `400` missing fields / `VERSION_NOT_APPROVED_FOR_SHARING`, `401` unauthorized, `404` `VERSION_NOT_FOUND`
 
 ### `GET /api/shares/:token`
-* **Auth:** Public (customer view without login).
-* **Output (`200`):** `{ "room": { ... }, "versionNumber": number, "layout2d": { ... }, "render": { ..., "imageUrls": [ "/api/shares/:token/assets?key=..." ], "thumbnailUrl": "..." } }`
-* **Errors:** `403` `VERSION_NOT_APPROVED_FOR_SHARING` / `SHARE_LINK_REVOKED`, `404` `SHARE_LINK_NOT_FOUND`, `410` `SHARE_LINK_EXPIRED`
+* **Auth:** Public (customer view without login; read-only, returns no builder/organisation/buyer PII).
+* **Output (`200`):** `{ "room": { ... }, "versionNumber": number, "layout2d": { ... }, "render": { ..., "imageUrls": [ "/api/shares/:token/assets?key=..." ], "thumbnailUrl": "...", "glbUrl": "/api/shares/:token/assets?key=...", "walkthroughMeta": { ... } } }`
+* **Errors:** `400` `INVALID_SHARE_TOKEN`, `403` `VERSION_NOT_APPROVED_FOR_SHARING` / `SHARE_LINK_REVOKED`, `404` `SHARE_LINK_NOT_FOUND`, `410` `SHARE_LINK_EXPIRED`
 
 ### `GET /api/shares/:token/assets?key=<storageKey>`
-* **Auth:** Public (serves **only** completed render assets belonging to the valid, unexpired, unrevoked, approved share link).
-* **Output (`200`):** Binary image file.
-* **Errors:** `400` missing/invalid `key`, `403` `VERSION_NOT_APPROVED_FOR_SHARING` / `SHARE_LINK_REVOKED` / `ASSET_NOT_IN_SHARE`, `404` `SHARE_LINK_NOT_FOUND` / `RENDER_NOT_FOUND` / `FILE_NOT_FOUND`, `410` `SHARE_LINK_EXPIRED`
+* **Auth:** Public (serves **only** completed render images or `.glb` belonging to the valid, unexpired, unrevoked, approved share link; sets `Cross-Origin-Resource-Policy: cross-origin` and `model/gltf-binary` for `.glb`).
+* **Output (`200`):** Binary image or glTF binary (`.glb`) file.
+* **Errors:** `400` `INVALID_SHARE_TOKEN` / missing/invalid `key`, `403` `VERSION_NOT_APPROVED_FOR_SHARING` / `SHARE_LINK_REVOKED` / `ASSET_NOT_IN_SHARE`, `404` `SHARE_LINK_NOT_FOUND` / `RENDER_NOT_FOUND` / `FILE_NOT_FOUND`, `410` `SHARE_LINK_EXPIRED`
 
 ### `POST /api/shares/:id/revoke`
 * **Auth:** Bearer Token

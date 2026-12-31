@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { validateBody, createCatalogueSchema } = require('../utils/validation');
 
 const router = express.Router();
 
@@ -35,11 +36,8 @@ router.get('/', async (req, res) => {
 });
 
 // Submit a new catalogue item (defaults to pending until admin approval)
-router.post('/', async (req, res) => {
+router.post('/', validateBody(createCatalogueSchema), async (req, res) => {
   const { category, name, theme = null, dimensions = null, assetKey = null, licenceType = null, priceBand = null } = req.body;
-  if (!category || !name) {
-    return res.status(400).json({ error: 'category and name are required' });
-  }
   try {
     const result = await db.query(
       `INSERT INTO catalogue_items (category, name, theme, dimensions_json, asset_key, licence_type, price_band, approval_status)

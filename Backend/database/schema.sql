@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS render_jobs (
     retry_count INTEGER NOT NULL DEFAULT 0,
     output_360_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
     thumbnail_key TEXT,
+    glb_key TEXT,
+    walkthrough_meta_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     tokens_input INTEGER NOT NULL DEFAULT 0,
     tokens_output INTEGER NOT NULL DEFAULT 0,
     estimated_cost_usd NUMERIC(10, 4) NOT NULL DEFAULT 0,

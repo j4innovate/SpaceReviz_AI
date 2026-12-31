@@ -2,24 +2,23 @@ const express = require('express');
 const crypto = require('crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { validateBody, validateUuidParam, queueRenderSchema } = require('../utils/validation');
 
 const router = express.Router();
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 router.use(requireAuth);
 
 // Queue a new Blender 360 render job for an approved 2D design version owned by the user's organisation
-router.post('/queue', async (req, res) => {
+router.post('/queue', validateBody(queueRenderSchema), async (req, res) => {
   const { versionId, idempotencyKey } = req.body;
-  if (!versionId || !UUID_RE.test(versionId)) {
-    return res.status(400).json({ error: 'INVALID_VERSION_ID' });
-  }
 
   const key = idempotencyKey || crypto.randomUUID();
 
+  const client = await db.pool.connect();
   try {
+    await client.query('BEGIN');
     // Return existing job if idempotency key was already used within this organisation
-    const existing = await db.query(
+    const existing = await client.query(
       `SELECT rj.id, rj.version_id, rj.idempotency_key, rj.status, rj.retry_count, rj.created_at
        FROM render_jobs rj
        JOIN design_versions dv ON dv.id = rj.version_id
@@ -30,10 +29,11 @@ router.post('/queue', async (req, res) => {
       [key, req.user.organisationId]
     );
     if (existing.rows.length > 0) {
+      await client.query('COMMIT');
       return res.status(200).json({ job: existing.rows[0], deduplicated: true });
     }
 
-    const versionRes = await db.query(
+    const versionRes = await client.query(
       `SELECT dv.id, dv.session_id, dv.is_approved
        FROM design_versions dv
        JOIN design_sessions ds ON ds.id = dv.session_id
@@ -43,41 +43,49 @@ router.post('/queue', async (req, res) => {
       [versionId, req.user.organisationId]
     );
     if (versionRes.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ error: 'VERSION_NOT_FOUND' });
     }
     if (!versionRes.rows[0].is_approved) {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'VERSION_NOT_APPROVED_FOR_RENDER' });
     }
 
-    const insertRes = await db.query(
+    const insertRes = await client.query(
       `INSERT INTO render_jobs (version_id, idempotency_key, status)
        VALUES ($1, $2, 'queued')
        RETURNING id, version_id, idempotency_key, status, retry_count, created_at`,
       [versionId, key]
     );
 
-    await db.query(
+    await client.query(
       `UPDATE design_sessions SET status = 'rendering', updated_at = NOW() WHERE id = $1`,
       [versionRes.rows[0].session_id]
     );
+    await client.query('COMMIT');
 
     return res.status(201).json({ job: insertRes.rows[0], deduplicated: false });
   } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // ignore
+    }
     if (err.code === '23505') {
       return res.status(409).json({ error: 'IDEMPOTENCY_KEY_CONFLICT' });
     }
-    return res.status(500).json({ error: 'DATABASE_ERROR', message: err.message });
+    console.error('[renders/queue]', err);
+    return res.status(500).json({ error: 'DATABASE_ERROR' });
+  } finally {
+    client.release();
   }
 });
 
 // List render jobs for an authorised design session
-router.get('/session/:sessionId', async (req, res) => {
-  if (!UUID_RE.test(req.params.sessionId)) {
-    return res.status(400).json({ error: 'INVALID_SESSION_ID' });
-  }
+router.get('/session/:sessionId', validateUuidParam('sessionId', 'INVALID_SESSION_ID'), async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT rj.id, rj.version_id, rj.status, rj.retry_count, rj.output_360_keys, rj.thumbnail_key, rj.estimated_cost_usd, rj.error_message, rj.created_at, rj.updated_at
+      `SELECT rj.id, rj.version_id, rj.status, rj.retry_count, rj.output_360_keys, rj.thumbnail_key, rj.glb_key, rj.walkthrough_meta_json, rj.estimated_cost_usd, rj.error_message, rj.created_at, rj.updated_at
        FROM render_jobs rj
        JOIN design_versions dv ON dv.id = rj.version_id
        JOIN design_sessions ds ON ds.id = dv.session_id
@@ -95,13 +103,10 @@ router.get('/session/:sessionId', async (req, res) => {
 });
 
 // Get render job status and output keys (scoped to user's organisation)
-router.get('/:id', async (req, res) => {
-  if (!UUID_RE.test(req.params.id)) {
-    return res.status(400).json({ error: 'INVALID_JOB_ID' });
-  }
+router.get('/:id', validateUuidParam('id', 'INVALID_JOB_ID'), async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT rj.id, rj.version_id, rj.status, rj.retry_count, rj.output_360_keys, rj.thumbnail_key, rj.estimated_cost_usd, rj.error_message, rj.created_at, rj.updated_at
+      `SELECT rj.id, rj.version_id, rj.status, rj.retry_count, rj.output_360_keys, rj.thumbnail_key, rj.glb_key, rj.walkthrough_meta_json, rj.estimated_cost_usd, rj.error_message, rj.created_at, rj.updated_at
        FROM render_jobs rj
        JOIN design_versions dv ON dv.id = rj.version_id
        JOIN design_sessions ds ON ds.id = dv.session_id

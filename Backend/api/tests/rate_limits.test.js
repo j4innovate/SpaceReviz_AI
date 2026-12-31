@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
+process.env.AGENT_INTERNAL_API_KEY = process.env.AGENT_INTERNAL_API_KEY || 'test_only_agent_internal_api_key_32_chars_min';
 const app = require('../src/index');
 
 let server;
@@ -27,7 +28,11 @@ test.after(async () => {
 
 test('1. TRUST_PROXY rejects "true" and "*" and accepts exact hop count or IP list', () => {
   const apiDir = path.resolve(__dirname, '..');
-  const baseEnv = { ...process.env, JWT_SECRET: 'test_only_jwt_secret_key_min_32_characters_long' };
+  const baseEnv = {
+    ...process.env,
+    JWT_SECRET: 'test_only_jwt_secret_key_min_32_characters_long',
+    AGENT_INTERNAL_API_KEY: 'test_only_agent_internal_api_key_32_chars_min',
+  };
 
   for (const badVal of ['true', '*']) {
     const child = spawnSync(process.execPath, ['-e', "require('./src/index');"], {

@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
 const MIN_JWT_SECRET_LENGTH = 32;
+const MIN_AGENT_API_KEY_LENGTH = 32;
 const JWT_ISSUER = 'spacereviz-api';
 const JWT_AUDIENCE = 'spacereviz-clients';
 const JWT_ALGORITHM = 'HS256';
@@ -15,6 +16,17 @@ function getJwtSecret() {
     throw new Error(`JWT_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters long`);
   }
   return secret;
+}
+
+function getAgentInternalApiKey() {
+  const key = process.env.AGENT_INTERNAL_API_KEY;
+  if (!key || !key.trim()) {
+    throw new Error('AGENT_INTERNAL_API_KEY environment variable is required and must not be empty');
+  }
+  if (key.trim().length < MIN_AGENT_API_KEY_LENGTH) {
+    throw new Error(`AGENT_INTERNAL_API_KEY must be at least ${MIN_AGENT_API_KEY_LENGTH} characters long`);
+  }
+  return key.trim();
 }
 
 /**
@@ -73,9 +85,11 @@ function verifyToken(token) {
 
 module.exports = {
   MIN_JWT_SECRET_LENGTH,
+  MIN_AGENT_API_KEY_LENGTH,
   JWT_ISSUER,
   JWT_AUDIENCE,
   getJwtSecret,
+  getAgentInternalApiKey,
   hashPassword,
   verifyPassword,
   DUMMY_PASSWORD_HASH,

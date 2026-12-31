@@ -1,13 +1,19 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const {
+  validateBody,
+  validateUuidParam,
+  createRoomSchema,
+  confirmRoomFeaturesSchema,
+} = require('../utils/validation');
 
 const router = express.Router();
 
 router.use(requireAuth);
 
 // List rooms inside a project belonging to the logged-in user's organisation
-router.get('/project/:projectId', async (req, res) => {
+router.get('/project/:projectId', validateUuidParam('projectId', 'INVALID_PROJECT_ID'), async (req, res) => {
   try {
     const result = await db.query(
       `SELECT r.id, r.project_id, r.name, r.room_type, r.length, r.width, r.height, r.doors_json, r.windows_json, r.features_confirmed, r.created_at
@@ -25,7 +31,7 @@ router.get('/project/:projectId', async (req, res) => {
 });
 
 // Get a single room belonging to the logged-in user's organisation
-router.get('/:id', async (req, res) => {
+router.get('/:id', validateUuidParam('id', 'INVALID_ROOM_ID'), async (req, res) => {
   try {
     const result = await db.query(
       `SELECT r.id, r.project_id, r.name, r.room_type, r.length, r.width, r.height,
@@ -38,6 +44,11 @@ router.get('/:id', async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
     }
+    await db.query(
+      `INSERT INTO audit_logs (organisation_id, actor_id, action, metadata)
+       VALUES ($1, $2, 'room_features_confirmed', $3)`,
+      [req.user.organisationId, req.user.userId, JSON.stringify({ roomId: req.params.id })]
+    );
     return res.json({ room: result.rows[0] });
   } catch (err) {
     console.error('[rooms]', err);
@@ -46,7 +57,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // Create a room with measurements inside an authorised project
-router.post('/', async (req, res) => {
+router.post('/', validateBody(createRoomSchema), async (req, res) => {
   const {
     projectId,
     name,
@@ -57,12 +68,6 @@ router.post('/', async (req, res) => {
     doors = [],
     windows = [],
   } = req.body;
-
-  if (!projectId || !name || !roomType || length === undefined || width === undefined || height === undefined) {
-    return res.status(400).json({
-      error: 'projectId, name, roomType, length, width, and height are required',
-    });
-  }
 
   const numLength = Number(length);
   const numWidth = Number(width);
@@ -101,7 +106,11 @@ router.post('/', async (req, res) => {
 });
 
 // Confirm or update detected room dimensions, doors, and windows
-router.post('/:id/confirm-features', async (req, res) => {
+router.post(
+  '/:id/confirm-features',
+  validateUuidParam('id', 'INVALID_ROOM_ID'),
+  validateBody(confirmRoomFeaturesSchema),
+  async (req, res) => {
   const { length, width, height, doors, windows } = req.body;
   for (const [field, val] of [['length', length], ['width', width], ['height', height]]) {
     if (val !== undefined && val !== null) {
@@ -139,6 +148,11 @@ router.post('/:id/confirm-features', async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
     }
+    await db.query(
+      `INSERT INTO audit_logs (organisation_id, actor_id, action, metadata)
+       VALUES ($1, $2, 'room_features_confirmed', $3)`,
+      [req.user.organisationId, req.user.userId, JSON.stringify({ roomId: req.params.id })]
+    );
     return res.json({ room: result.rows[0] });
   } catch (err) {
     console.error('[rooms]', err);

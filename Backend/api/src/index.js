@@ -6,7 +6,7 @@ const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 
 const db = require('./db');
-const { getJwtSecret } = require('./utils/auth');
+const { getJwtSecret, getAgentInternalApiKey } = require('./utils/auth');
 const authRouter = require('./routes/auth');
 const projectsRouter = require('./routes/projects');
 const roomsRouter = require('./routes/rooms');
@@ -17,8 +17,9 @@ const adminRouter = require('./routes/admin');
 const uploadsRouter = require('./routes/uploads');
 const catalogueRouter = require('./routes/catalogue');
 
-// Fail fast at startup if JWT_SECRET is missing or shorter than 32 characters
+// Fail fast at startup if JWT_SECRET or AGENT_INTERNAL_API_KEY is missing or shorter than 32 characters
 getJwtSecret();
+getAgentInternalApiKey();
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -74,6 +75,8 @@ const globalLimiter = rateLimit({
   limit: 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  // Authenticated render-status polling must not hit the global limiter
+  skip: (req) => req.method === 'GET' && req.path.startsWith('/api/renders/'),
   message: { error: 'RATE_LIMIT_EXCEEDED' },
 });
 

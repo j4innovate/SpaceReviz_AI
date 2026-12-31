@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_only_jwt_secret_key_min_32_characters_long';
+process.env.AGENT_INTERNAL_API_KEY = process.env.AGENT_INTERNAL_API_KEY || 'test_only_agent_internal_api_key_32_chars_min';
 const app = require('../src/index');
 const db = require('../src/db');
 
@@ -58,6 +59,7 @@ test.before(async () => {
   const pyExe = resolvePythonBin(agentDir);
   agentProc = spawn(pyExe, ['-m', 'uvicorn', 'app.main:app', '--app-dir', agentDir, '--port', '8000'], {
     stdio: 'ignore',
+    env: { ...process.env, AGENT_INTERNAL_API_KEY: process.env.AGENT_INTERNAL_API_KEY },
   });
 
   let agentReady = false;
