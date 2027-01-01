@@ -50,6 +50,47 @@ export interface Project {
   createdAt: string;
 }
 
+export type FloorPlanRoomType =
+  | 'Hall'
+  | 'Bedroom'
+  | 'Kitchen'
+  | 'Pooja'
+  | 'Toilet'
+  | 'Portico'
+  | 'Staircase';
+
+export type FacingDirection = 'North' | 'South' | 'East' | 'West';
+export type WallSide = 'top' | 'bottom' | 'left' | 'right';
+export type OpeningKind = 'D' | 'MD' | 'W';
+
+export interface FloorPlanRoom {
+  id: string;
+  type: FloorPlanRoomType;
+  name: string;
+  widthIn: number;
+  lengthIn: number;
+  xIn: number;
+  yIn: number;
+}
+
+export interface FloorPlanOpening {
+  id: string;
+  roomId: string;
+  kind: OpeningKind;
+  wall: WallSide;
+  offsetIn: number;
+  widthIn: number;
+}
+
+export interface FloorPlanData {
+  outerWidthIn: number;
+  outerLengthIn: number;
+  facingDirection: FacingDirection;
+  northAt: WallSide;
+  rooms: FloorPlanRoom[];
+  openings: FloorPlanOpening[];
+}
+
 export interface Room {
   id: string;
   projectId: string;
@@ -60,8 +101,7 @@ export interface Room {
   width: number;
   height: number;
   unit: MeasurementUnit;
-  photoUrl?: string;
-  floorPlanUrl?: string;
+  floorPlan?: FloorPlanData;
   captureNotes?: string;
   archived?: boolean;
 }
@@ -139,6 +179,7 @@ export interface Session {
   designSettings: DesignSettings;
   messages: ChatMessage[];
   plan2D: Plan2DLayout;
+  floorPlan?: FloorPlanData;
   versions: ConceptVersion[];
   selectedConceptId?: string;
   updatedAt: string;

@@ -21,6 +21,7 @@ const DEFAULT_ORG_BY_ROLE: Record<UserRole, string> = {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
     try {
+
       const raw = localStorage.getItem(STORAGE_KEY);
       return raw ? (JSON.parse(raw) as User) : null;
     } catch {

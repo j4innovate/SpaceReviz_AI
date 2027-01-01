@@ -148,7 +148,6 @@ export function WorkspacePage() {
       const nextNum = session.versions.length + 1;
       const isLiving = session.brief.useCategory === 'living_room';
       const fallbackSource =
-        room?.photoUrl ||
         session.versions[0]?.beforeImageUrl ||
         (isLiving
           ? '/renders/empty_room.jpg'
@@ -360,7 +359,11 @@ export function WorkspacePage() {
           </div>
 
           {/* 2D Plan Approval */}
-          <Plan2DViewer plan={session.plan2D} onApprove={handleApprove2D} />
+          <Plan2DViewer
+            plan={session.plan2D}
+            floorPlan={session.floorPlan || room?.floorPlan}
+            onApprove={handleApprove2D}
+          />
         </div>
       )}
 
@@ -486,8 +489,9 @@ export function WorkspacePage() {
           <Room3DWalkthrough
             roomTitle={session.title}
             category={session.brief.useCategory}
+            floorPlan={session.floorPlan || room?.floorPlan}
             conceptImageUrl={activeVersion?.afterImageUrl}
-            emptyImageUrl={activeVersion?.beforeImageUrl || room?.photoUrl}
+            emptyImageUrl={activeVersion?.beforeImageUrl}
             budgetTier={budgetTier}
             designSettings={session.designSettings}
             onChangeDesignSettings={(next) =>

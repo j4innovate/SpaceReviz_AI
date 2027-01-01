@@ -24,8 +24,8 @@ import type { SpaceCategory } from '../../types';
 const HOW_IT_WORKS_STEPS = [
   {
     step: '01',
-    title: 'Upload Empty Room',
-    desc: 'Add room photo & measurements (ft/m).',
+    title: 'Enter Floor Plan',
+    desc: 'Add room measurements, doors & windows (ft/in).',
     icon: Upload,
   },
   {

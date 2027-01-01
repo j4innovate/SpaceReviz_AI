@@ -1,7 +1,9 @@
 import { getDefaultDesignSettings } from '../utils/parseDesignCommand';
+import { createSample2BHKFloorPlan, floorPlanToPlan2DLayout } from '../utils/floorPlanUtils';
 import type {
   AdminOrg,
   CatalogueItem,
+  FloorPlanData,
   Project,
   Room,
   Session,
@@ -31,31 +33,87 @@ const EMPTY_ROOM_IMG = '/renders/empty_room.jpg';
 const FURNISHED_V1_IMG = '/renders/concept_v1.jpg';
 const FURNISHED_V2_IMG = '/renders/concept_v2.jpg';
 
+const SAMPLE_2BHK_PLAN = createSample2BHKFloorPlan();
+
+const DIRECTOR_OFFICE_PLAN: FloorPlanData = {
+  outerWidthIn: 216,
+  outerLengthIn: 168,
+  facingDirection: 'North',
+  northAt: 'top',
+  rooms: [
+    {
+      id: 'do-main',
+      type: 'Hall',
+      name: 'Director Office',
+      widthIn: 216,
+      lengthIn: 168,
+      xIn: 0,
+      yIn: 0,
+    },
+  ],
+  openings: [
+    { id: 'do-w1', roomId: 'do-main', kind: 'W', wall: 'top', offsetIn: 48, widthIn: 96 },
+    { id: 'do-md1', roomId: 'do-main', kind: 'MD', wall: 'bottom', offsetIn: 84, widthIn: 42 },
+  ],
+};
+
+const CORNER_CAFE_PLAN: FloorPlanData = {
+  outerWidthIn: 240,
+  outerLengthIn: 180,
+  facingDirection: 'East',
+  northAt: 'left',
+  rooms: [
+    {
+      id: 'cc-main',
+      type: 'Hall',
+      name: 'Corner Café',
+      widthIn: 180,
+      lengthIn: 180,
+      xIn: 0,
+      yIn: 0,
+    },
+    {
+      id: 'cc-kitchen',
+      type: 'Kitchen',
+      name: 'Prep Kitchen',
+      widthIn: 60,
+      lengthIn: 180,
+      xIn: 180,
+      yIn: 0,
+    },
+  ],
+  openings: [
+    { id: 'cc-md1', roomId: 'cc-main', kind: 'MD', wall: 'bottom', offsetIn: 66, widthIn: 48 },
+    { id: 'cc-w1', roomId: 'cc-main', kind: 'W', wall: 'left', offsetIn: 36, widthIn: 72 },
+    { id: 'cc-d1', roomId: 'cc-kitchen', kind: 'D', wall: 'left', offsetIn: 66, widthIn: 36 },
+  ],
+};
+
 export const MOCK_ROOMS: Room[] = [
   {
     id: 'room-1',
     projectId: 'proj-1',
     unitRef: 'Flat 401',
-    name: 'Living Room',
+    name: '2BHK North-Facing Plan',
     roomType: 'living_room',
-    length: 16,
-    width: 12,
+    length: 24.25,
+    width: 22.25,
     height: 10,
     unit: 'ft',
-    photoUrl: EMPTY_ROOM_IMG,
-    captureNotes: 'East-facing window, main door on right wall',
+    floorPlan: SAMPLE_2BHK_PLAN,
+    captureNotes: 'North-facing 2BHK, main door on north wall',
   },
   {
     id: 'room-2',
     projectId: 'proj-1',
-    unitRef: 'Flat 401',
+    unitRef: 'Flat 402',
     name: 'Master Bedroom',
     roomType: 'living_room',
     length: 14,
     width: 11,
     height: 10,
     unit: 'ft',
-    captureNotes: 'Photo pending from site visit',
+    captureNotes: 'Floor plan measurements pending',
   },
   {
     id: 'room-3',
@@ -67,7 +125,7 @@ export const MOCK_ROOMS: Room[] = [
     width: 14,
     height: 10.5,
     unit: 'ft',
-    photoUrl: EMPTY_ROOM_IMG,
+    floorPlan: DIRECTOR_OFFICE_PLAN,
     captureNotes: 'Glass facade on north wall',
   },
   {
@@ -80,7 +138,7 @@ export const MOCK_ROOMS: Room[] = [
     width: 15,
     height: 11,
     unit: 'ft',
-    photoUrl: EMPTY_ROOM_IMG,
+    floorPlan: CORNER_CAFE_PLAN,
     captureNotes: 'Corner frontage, plumbing point on back wall',
   },
 ];
@@ -125,22 +183,8 @@ export const MOCK_SESSIONS: Session[] = [
         timestamp: '16:13',
       },
     ],
-    plan2D: {
-      roomWidth: 16,
-      roomLength: 12,
-      unit: 'ft',
-      approved: true,
-      openings: [
-        { id: 'op-1', type: 'window', wall: 'top', offset: 4, width: 6 },
-        { id: 'op-2', type: 'door', wall: 'right', offset: 2, width: 3.5 },
-      ],
-      furniture: [
-        { id: 'f1', label: '3+2 Sofa', x: 3, y: 7.5, w: 7.5, h: 3, color: '#0f766e' },
-        { id: 'f2', label: 'Coffee Table', x: 5, y: 5, w: 3.5, h: 2, color: '#92400e' },
-        { id: 'f3', label: 'TV Unit', x: 4, y: 0.6, w: 6, h: 1.5, color: '#1e293b' },
-        { id: 'f4', label: 'Pooja Corner', x: 0.6, y: 1.2, w: 2.2, h: 2.2, color: '#b45309' },
-      ],
-    },
+    plan2D: floorPlanToPlan2DLayout(SAMPLE_2BHK_PLAN, true),
+    floorPlan: SAMPLE_2BHK_PLAN,
     versions: [
       {
         id: 'ver-1',

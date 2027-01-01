@@ -23,11 +23,13 @@ import {
 
 import { renderCategoryConceptDataUrl } from '../utils/categoryRenderGenerator';
 import { getDefaultDesignSettings } from '../utils/parseDesignCommand';
+import { calcOuterBoundsIn } from '../utils/floorPlanUtils';
 import { BUDGET_TIERS, type BudgetTier } from '../data/budgetEstimates';
 import type {
   CurtainFabric,
   DesignSettings,
   FloorFinish,
+  FloorPlanData,
   LightingMode,
   SofaFabric,
   SpaceCategory,
@@ -36,6 +38,7 @@ import type {
 interface Room3DWalkthroughProps {
   roomTitle: string;
   category?: SpaceCategory;
+  floorPlan?: FloorPlanData;
   conceptImageUrl?: string;
   emptyImageUrl?: string;
   budgetTier?: BudgetTier;
@@ -223,6 +226,7 @@ const PHOTO_ZONES: PhotoZone[] = [
 export function Room3DWalkthrough({
   roomTitle,
   category = 'living_room',
+  floorPlan,
   conceptImageUrl,
   emptyImageUrl,
   budgetTier = 'standard',
@@ -232,7 +236,9 @@ export function Room3DWalkthrough({
 }: Room3DWalkthroughProps) {
   const isLiving = category === 'living_room';
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<'photo' | 'walk3d'>(preferWalk3D ? 'walk3d' : 'photo');
+  const [mode, setMode] = useState<'photo' | 'walk3d'>(
+    preferWalk3D || Boolean(floorPlan) ? 'walk3d' : 'photo',
+  );
   const [photoVariant, setPhotoVariant] = useState<'pano' | 'v1' | 'v2' | 'empty'>(
     isLiving ? 'pano' : 'v1',
   );
@@ -240,10 +246,10 @@ export function Room3DWalkthrough({
   const [isAutoPlay, setIsAutoPlay] = useState(false);
 
   useEffect(() => {
-    if (preferWalk3D) {
+    if (preferWalk3D || floorPlan) {
       setMode('walk3d');
     }
-  }, [preferWalk3D]);
+  }, [preferWalk3D, floorPlan]);
 
   const [localSettings, setLocalSettings] = useState<DesignSettings>(() =>
     getDefaultDesignSettings(category),
@@ -557,37 +563,6 @@ export function Room3DWalkthrough({
     });
     floorMatRef.current = floorMat;
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(2.5, 0, 0);
-    scene.add(floor);
-
-    const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(12, 6),
-      new THREE.MeshStandardMaterial({ color: '#ffffff' }),
-    );
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.set(2.5, 3.1, 0);
-    scene.add(ceiling);
-
-    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.1), wallMat);
-    backWall.position.set(2.5, 1.55, -3);
-    scene.add(backWall);
-
-    const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.1), wallMat);
-    frontWall.position.set(2.5, 1.55, 3);
-    scene.add(frontWall);
-
-    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.1), wallMat);
-    leftWall.rotation.y = Math.PI / 2;
-    leftWall.position.set(-3.5, 1.55, 0);
-    scene.add(leftWall);
-
-    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.1), wallMat);
-    rightWall.rotation.y = -Math.PI / 2;
-    rightWall.position.set(8.5, 1.55, 0);
-    scene.add(rightWall);
-
     const tierMeta = BUDGET_TIERS.find((t) => t.id === budgetTierRef.current) ?? BUDGET_TIERS[1];
     const woodMat = new THREE.MeshStandardMaterial({
       color: tierMeta.woodHex,
@@ -620,123 +595,334 @@ export function Room3DWalkthrough({
     });
     curtainMatRef.current = curtainMat;
 
-    // Window & Curtains on back wall (visible across categories)
-    const winGlass = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.6, 1.4),
-      new THREE.MeshBasicMaterial({ color: '#bae6fd' }),
-    );
-    winGlass.position.set(1.2, 1.65, -2.97);
-    scene.add(winGlass);
+    let minBoundX = -3.0;
+    let maxBoundX = 7.8;
+    let minBoundZ = -2.4;
+    let maxBoundZ = 2.4;
 
-    [-0.25, 2.65].forEach((cx) => {
-      const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 0.08), curtainMat);
-      curtain.position.set(cx, 1.5, -2.9);
-      scene.add(curtain);
-    });
+    if (floorPlan && floorPlan.rooms.length > 0) {
+      const IN_TO_M = 0.0254;
+      const boundsIn = calcOuterBoundsIn(floorPlan);
+      const outerW = boundsIn.widthIn * IN_TO_M;
+      const outerL = boundsIn.lengthIn * IN_TO_M;
+      const halfW = outerW / 2;
+      const halfL = outerL / 2;
+      const wallH = 3.05;
 
-    if (category === 'cafe') {
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 0.8), woodMat);
-      counter.position.set(-1.6, 0.525, -2.0);
-      scene.add(counter);
+      minBoundX = -halfW + 0.4;
+      maxBoundX = halfW - 0.4;
+      minBoundZ = -halfL + 0.4;
+      maxBoundZ = halfL - 0.4;
 
-      const menu = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.06), darkMat);
-      menu.position.set(-1.6, 2.05, -2.95);
-      scene.add(menu);
+      // Start camera inside Hall or first room
+      const entryRoom =
+        floorPlan.rooms.find((r) => r.type === 'Hall') ?? floorPlan.rooms[0];
+      posRef.current.set(
+        (entryRoom.xIn + entryRoom.widthIn / 2) * IN_TO_M - halfW,
+        1.6,
+        (entryRoom.yIn + entryRoom.lengthIn / 2) * IN_TO_M - halfL,
+      );
+      camera.position.copy(posRef.current);
 
-      [-2.2, -1.6, -1.0].forEach((lx) => {
-        const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 16), accentMat);
-        shade.position.set(lx, 2.35, -2.0);
-        scene.add(shade);
+      const fpFloor = new THREE.Mesh(new THREE.PlaneGeometry(outerW, outerL), floorMat);
+      fpFloor.rotation.x = -Math.PI / 2;
+      scene.add(fpFloor);
+
+      const fpCeiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(outerW, outerL),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide }),
+      );
+      fpCeiling.rotation.x = Math.PI / 2;
+      fpCeiling.position.set(0, wallH, 0);
+      scene.add(fpCeiling);
+
+      // Outer perimeter walls
+      const outerWalls: Array<[number, number, number, number, number]> = [
+        [outerW, wallH, 0.12, 0, -halfL],
+        [outerW, wallH, 0.12, 0, halfL],
+        [0.12, wallH, outerL, -halfW, 0],
+        [0.12, wallH, outerL, halfW, 0],
+      ];
+      outerWalls.forEach(([w, h, d, px, pz]) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        mesh.position.set(px, h / 2, pz);
+        scene.add(mesh);
       });
 
-      [
-        [-1.2, 0.5],
-        [1.4, 0.5],
-        [1.4, -1.4],
-        [4.0, -0.4],
-      ].forEach(([tx, tz]) => {
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 24), woodMat);
-        top.position.set(tx, 0.75, tz);
-        scene.add(top);
+      // Rooms: low-profile partition walls & room-type furniture
+      const partitionMat = new THREE.MeshStandardMaterial({
+        color: '#e2e8f0',
+        transparent: true,
+        opacity: 0.72,
+      });
 
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.75), darkMat);
-        pole.position.set(tx, 0.375, tz);
-        scene.add(pole);
+      for (const room of floorPlan.rooms) {
+        const rw = room.widthIn * IN_TO_M;
+        const rl = room.lengthIn * IN_TO_M;
+        const cx = (room.xIn + room.widthIn / 2) * IN_TO_M - halfW;
+        const cz = (room.yIn + room.lengthIn / 2) * IN_TO_M - halfL;
 
-        [-0.68, 0.68].forEach((cx) => {
-          const chair = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), accentMat);
-          chair.position.set(tx + cx, 0.225, tz);
+        // Partition wall borders (2.4m height so space feels open while showing room layout)
+        const partH = 2.4;
+        const borders: Array<[number, number, number, number, number]> = [
+          [rw, partH, 0.06, cx, cz - rl / 2],
+          [rw, partH, 0.06, cx, cz + rl / 2],
+          [0.06, partH, rl, cx - rw / 2, cz],
+          [0.06, partH, rl, cx + rw / 2, cz],
+        ];
+        borders.forEach(([w, h, d, px, pz]) => {
+          const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), partitionMat);
+          wallMesh.position.set(px, h / 2, pz);
+          scene.add(wallMesh);
+        });
+
+        // Room-specific furniture
+        if (room.type === 'Hall') {
+          const sofaW = Math.min(2.1, rw * 0.65);
+          const sofa = new THREE.Mesh(new THREE.BoxGeometry(sofaW, 0.45, 0.85), sofaMat);
+          sofa.position.set(cx, 0.225, cz - rl * 0.2);
+          scene.add(sofa);
+
+          const table = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.35, 0.55), woodMat);
+          table.position.set(cx, 0.175, cz + 0.35);
+          scene.add(table);
+
+          const tv = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 0.35), darkMat);
+          tv.position.set(cx, 0.225, cz + rl * 0.35);
+          scene.add(tv);
+        } else if (room.type === 'Bedroom') {
+          const bedW = Math.min(1.8, rw * 0.65);
+          const bedL = Math.min(2.0, rl * 0.65);
+          const bed = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.48, bedL), woodMat);
+          bed.position.set(cx, 0.24, cz);
+          scene.add(bed);
+        } else if (room.type === 'Kitchen') {
+          const counter = new THREE.Mesh(
+            new THREE.BoxGeometry(Math.min(rw * 0.85, 2.4), 0.85, 0.6),
+            darkMat,
+          );
+          counter.position.set(cx, 0.425, cz - rl * 0.3);
+          scene.add(counter);
+        } else if (room.type === 'Pooja') {
+          const mandir = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.2, 0.45), accentMat);
+          mandir.position.set(cx, 0.6, cz);
+          scene.add(mandir);
+        } else if (room.type === 'Toilet') {
+          const vanity = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.45), darkMat);
+          vanity.position.set(cx, 0.375, cz - rl * 0.25);
+          scene.add(vanity);
+        } else if (room.type === 'Staircase') {
+          for (let s = 0; s < 5; s++) {
+            const step = new THREE.Mesh(
+              new THREE.BoxGeometry(rw * 0.75, 0.22 * (s + 1), rl * 0.14),
+              woodMat,
+            );
+            step.position.set(cx, 0.11 * (s + 1), cz - rl * 0.32 + s * (rl * 0.15));
+            scene.add(step);
+          }
+        }
+      }
+
+      // Doors (D, MD) & Windows (W) on exact walls
+      const winGlassMat = new THREE.MeshBasicMaterial({ color: '#bae6fd' });
+      const doorLeafMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.45 });
+      const mainDoorMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.35 });
+
+      for (const op of floorPlan.openings) {
+        const room = floorPlan.rooms.find((r) => r.id === op.roomId);
+        if (!room) continue;
+        const rx = room.xIn * IN_TO_M - halfW;
+        const rz = room.yIn * IN_TO_M - halfL;
+        const rw = room.widthIn * IN_TO_M;
+        const rl = room.lengthIn * IN_TO_M;
+        const ow = op.widthIn * IN_TO_M;
+        const off = op.offsetIn * IN_TO_M;
+        const isHorizontal = op.wall === 'top' || op.wall === 'bottom';
+
+        let px = rx;
+        let pz = rz;
+        if (op.wall === 'top') {
+          px = rx + off + ow / 2;
+          pz = rz;
+        } else if (op.wall === 'bottom') {
+          px = rx + off + ow / 2;
+          pz = rz + rl;
+        } else if (op.wall === 'left') {
+          px = rx;
+          pz = rz + off + ow / 2;
+        } else {
+          px = rx + rw;
+          pz = rz + off + ow / 2;
+        }
+
+        if (op.kind === 'W') {
+          const winMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(isHorizontal ? ow : 0.1, 1.25, isHorizontal ? 0.1 : ow),
+            winGlassMat,
+          );
+          winMesh.position.set(px, 1.55, pz);
+          scene.add(winMesh);
+        } else {
+          const dMat = op.kind === 'MD' ? mainDoorMat : doorLeafMat;
+          const dHeight = op.kind === 'MD' ? 2.25 : 2.1;
+          const doorMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(isHorizontal ? ow : 0.1, dHeight, isHorizontal ? 0.1 : ow),
+            dMat,
+          );
+          doorMesh.position.set(px, dHeight / 2, pz);
+          scene.add(doorMesh);
+        }
+      }
+    } else {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(2.5, 0, 0);
+      scene.add(floor);
+
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(12, 6),
+        new THREE.MeshStandardMaterial({ color: '#ffffff' }),
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(2.5, 3.1, 0);
+      scene.add(ceiling);
+
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.1), wallMat);
+      backWall.position.set(2.5, 1.55, -3);
+      scene.add(backWall);
+
+      const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.1), wallMat);
+      frontWall.position.set(2.5, 1.55, 3);
+      scene.add(frontWall);
+
+      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.1), wallMat);
+      leftWall.rotation.y = Math.PI / 2;
+      leftWall.position.set(-3.5, 1.55, 0);
+      scene.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.1), wallMat);
+      rightWall.rotation.y = -Math.PI / 2;
+      rightWall.position.set(8.5, 1.55, 0);
+      scene.add(rightWall);
+
+      // Window & Curtains on back wall (visible across categories)
+      const winGlass = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 1.4),
+        new THREE.MeshBasicMaterial({ color: '#bae6fd' }),
+      );
+      winGlass.position.set(1.2, 1.65, -2.97);
+      scene.add(winGlass);
+
+      [-0.25, 2.65].forEach((cx) => {
+        const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 0.08), curtainMat);
+        curtain.position.set(cx, 1.5, -2.9);
+        scene.add(curtain);
+      });
+
+      if (category === 'cafe') {
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 0.8), woodMat);
+        counter.position.set(-1.6, 0.525, -2.0);
+        scene.add(counter);
+
+        const menu = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 0.06), darkMat);
+        menu.position.set(-1.6, 2.05, -2.95);
+        scene.add(menu);
+
+        [-2.2, -1.6, -1.0].forEach((lx) => {
+          const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 16), accentMat);
+          shade.position.set(lx, 2.35, -2.0);
+          scene.add(shade);
+        });
+
+        [
+          [-1.2, 0.5],
+          [1.4, 0.5],
+          [1.4, -1.4],
+          [4.0, -0.4],
+        ].forEach(([tx, tz]) => {
+          const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 24), woodMat);
+          top.position.set(tx, 0.75, tz);
+          scene.add(top);
+
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.75), darkMat);
+          pole.position.set(tx, 0.375, tz);
+          scene.add(pole);
+
+          [-0.68, 0.68].forEach((cx) => {
+            const chair = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), accentMat);
+            chair.position.set(tx + cx, 0.225, tz);
+            scene.add(chair);
+          });
+        });
+      } else if (category === 'office') {
+        const reception = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.05, 0.7), darkMat);
+        reception.position.set(-1.8, 0.525, 1.2);
+        scene.add(reception);
+
+        [-1.4, 0.4, 2.2].forEach((dx) => {
+          const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.75), woodMat);
+          desk.position.set(dx, 0.75, -0.6);
+          scene.add(desk);
+
+          const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.4, 0.04), darkMat);
+          monitor.position.set(dx, 1.05, -0.85);
+          scene.add(monitor);
+
+          const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, 0.5), accentMat);
+          chair.position.set(dx, 0.425, 0.1);
           scene.add(chair);
         });
-      });
-    } else if (category === 'office') {
-      const reception = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.05, 0.7), darkMat);
-      reception.position.set(-1.8, 0.525, 1.2);
-      scene.add(reception);
 
-      [-1.4, 0.4, 2.2].forEach((dx) => {
-        const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.75), woodMat);
-        desk.position.set(dx, 0.75, -0.6);
-        scene.add(desk);
+        const glassWall = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 2.7, 3.2),
+          new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.35 }),
+        );
+        glassWall.position.set(4.0, 1.35, -1.2);
+        scene.add(glassWall);
 
-        const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.4, 0.04), darkMat);
-        monitor.position.set(dx, 1.05, -0.85);
-        scene.add(monitor);
+        const confTable = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 2.2), woodMat);
+        confTable.position.set(5.6, 0.75, -1.2);
+        scene.add(confTable);
+      } else if (category === 'retail') {
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 0.45), darkMat);
+        rack.position.set(-1.2, 1.1, -2.7);
+        scene.add(rack);
 
-        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, 0.5), accentMat);
-        chair.position.set(dx, 0.425, 0.1);
-        scene.add(chair);
-      });
+        const island = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.95), accentMat);
+        island.position.set(0.5, 0.425, -0.2);
+        scene.add(island);
 
-      const glassWall = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 2.7, 3.2),
-        new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.35 }),
-      );
-      glassWall.position.set(4.0, 1.35, -1.2);
-      scene.add(glassWall);
+        const billing = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, 0.7), woodMat);
+        billing.position.set(3.8, 0.525, 0.6);
+        scene.add(billing);
+      } else {
+        // Sofa positioned in clear view on the left/center so colour & fabric changes are immediately visible
+        const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 0.9), sofaMat);
+        sofaBase.position.set(-1.35, 0.21, -0.35);
+        sofaBase.rotation.y = 0.45;
+        scene.add(sofaBase);
 
-      const confTable = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 2.2), woodMat);
-      confTable.position.set(5.6, 0.75, -1.2);
-      scene.add(confTable);
-    } else if (category === 'retail') {
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 0.45), darkMat);
-      rack.position.set(-1.2, 1.1, -2.7);
-      scene.add(rack);
+        const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, 0.2), sofaMat);
+        sofaBack.position.set(-1.55, 0.55, -0.7);
+        sofaBack.rotation.y = 0.45;
+        scene.add(sofaBack);
 
-      const island = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 0.95), accentMat);
-      island.position.set(0.5, 0.425, -0.2);
-      scene.add(island);
+        const coffee = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 0.6), woodMat);
+        coffee.position.set(-0.75, 0.18, 0.45);
+        coffee.rotation.y = 0.45;
+        scene.add(coffee);
 
-      const billing = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, 0.7), woodMat);
-      billing.position.set(3.8, 0.525, 0.6);
-      scene.add(billing);
-    } else {
-      // Sofa positioned in clear view on the left/center so colour & fabric changes are immediately visible
-      const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 0.9), sofaMat);
-      sofaBase.position.set(-1.35, 0.21, -0.35);
-      sofaBase.rotation.y = 0.45;
-      scene.add(sofaBase);
+        const tv = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.45), woodMat);
+        tv.position.set(1.3, 0.25, -2.6);
+        scene.add(tv);
 
-      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, 0.2), sofaMat);
-      sofaBack.position.set(-1.55, 0.55, -0.7);
-      sofaBack.rotation.y = 0.45;
-      scene.add(sofaBack);
-
-      const coffee = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 0.6), woodMat);
-      coffee.position.set(-0.75, 0.18, 0.45);
-      coffee.rotation.y = 0.45;
-      scene.add(coffee);
-
-      const tv = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.45), woodMat);
-      tv.position.set(1.3, 0.25, -2.6);
-      scene.add(tv);
-
-      const bed = new THREE.Mesh(
-        new THREE.BoxGeometry(2.0, 0.5, 2.1),
-        woodMat,
-      );
-      bed.position.set(6.5, 0.25, -0.5);
-      scene.add(bed);
+        const bed = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.5, 2.1),
+          woodMat,
+        );
+        bed.position.set(6.5, 0.25, -0.5);
+        scene.add(bed);
+      }
     }
 
     let dragging = false;
@@ -798,8 +984,8 @@ export function Room3DWalkthrough({
       if (keys['s'] || keys['arrowdown']) next.addScaledVector(forward, -speed);
       if (keys['a'] || keys['arrowleft']) next.addScaledVector(right, -speed);
       if (keys['d'] || keys['arrowright']) next.addScaledVector(right, speed);
-      next.x = Math.max(-3.0, Math.min(7.8, next.x));
-      next.z = Math.max(-2.4, Math.min(2.4, next.z));
+      next.x = Math.max(minBoundX, Math.min(maxBoundX, next.x));
+      next.z = Math.max(minBoundZ, Math.min(maxBoundZ, next.z));
       posRef.current.copy(next);
 
       camera.position.copy(posRef.current);
@@ -835,7 +1021,7 @@ export function Room3DWalkthrough({
       accentMat.dispose();
       renderer.dispose();
     };
-  }, [mode, category]);
+  }, [mode, category, floorPlan]);
 
   const jumpToZone = (z: PhotoZone) => {
     targetYawRef.current = z.yaw;

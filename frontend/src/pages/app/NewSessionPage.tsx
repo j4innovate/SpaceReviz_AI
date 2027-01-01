@@ -4,6 +4,7 @@ import { CheckCircle2, Sparkles } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { CATEGORY_PRESETS, MVP_SPACE_CATEGORIES } from '../../utils/constants';
 import { getDefaultDesignSettings } from '../../utils/parseDesignCommand';
+import { calcTotalAreaSqFt, floorPlanToPlan2DLayout } from '../../utils/floorPlanUtils';
 import type { Session, SpaceCategory } from '../../types';
 
 export function NewSessionPage() {
@@ -80,17 +81,20 @@ export function NewSessionPage() {
           timestamp: 'Just now',
         },
       ],
-      plan2D: {
-        roomWidth: selectedRoom.length,
-        roomLength: selectedRoom.width,
-        unit: selectedRoom.unit,
-        approved: false,
-        openings: [
-          { id: 'op-1', type: 'window', wall: 'top', offset: 3, width: 5 },
-          { id: 'op-2', type: 'door', wall: 'right', offset: 2, width: 3.5 },
-        ],
-        furniture: CATEGORY_PRESETS[useCategory].defaultFurniture,
-      },
+      plan2D: selectedRoom.floorPlan
+        ? floorPlanToPlan2DLayout(selectedRoom.floorPlan, false)
+        : {
+            roomWidth: selectedRoom.length,
+            roomLength: selectedRoom.width,
+            unit: selectedRoom.unit,
+            approved: false,
+            openings: [
+              { id: 'op-1', type: 'window', wall: 'top', offset: 3, width: 5 },
+              { id: 'op-2', type: 'door', wall: 'right', offset: 2, width: 3.5 },
+            ],
+            furniture: CATEGORY_PRESETS[useCategory].defaultFurniture,
+          },
+      floorPlan: selectedRoom.floorPlan,
       versions: [],
     };
 
@@ -124,7 +128,11 @@ export function NewSessionPage() {
             >
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.unitRef} — {r.name} ({r.length}×{r.width} {r.unit})
+                  {r.unitRef} — {r.name} (
+                  {r.floorPlan
+                    ? `${calcTotalAreaSqFt(r.floorPlan).toFixed(0)} sq.ft, ${r.floorPlan.rooms.length} rooms`
+                    : `${r.length}×${r.width} ${r.unit}`}
+                  )
                 </option>
               ))}
             </select>
